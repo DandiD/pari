@@ -137,7 +137,9 @@ h2{font-size:18px;font-weight:600}
 
 /* group header */
 .ghead{display:flex;flex-direction:column;gap:14px}
-.ghead .titleline{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.ghead .titleline{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"eye act" "ttl ttl" "meta meta";align-items:center;column-gap:12px}
+.ghead .titleline .eyebrow{grid-area:eye} .ghead .titleline h1{grid-area:ttl;margin-top:2px;overflow-wrap:anywhere} .ghead .titleline .meta{grid-area:meta} .ghead .titleline .gacts{grid-area:act;flex-wrap:nowrap}
+@media (min-width:640px){ .ghead .titleline{grid-template-areas:"eye act" "ttl act" "meta act";align-items:start} }
 .ghead .meta{color:var(--muted);font-size:14px}
 .who{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .who .lbl{font-size:13px;color:var(--muted);margin-right:4px}
@@ -163,11 +165,13 @@ textarea.inp{resize:vertical;font-size:14px;line-height:1.45}
 .me .big.pos{color:var(--pos)} .me .big.neg{color:var(--neg)}
 .me .hint{font-size:13px;color:var(--muted);text-align:right}
 .me .hint b{color:var(--ink);font-weight:600}
+@media (max-width:520px){ .me{grid-template-columns:1fr;align-items:start} .me .hint{text-align:left} }
 
 /* quick add */
 .quick{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow)}
 .quick .bar{display:flex;gap:8px;align-items:center}
 .quick input{flex:1;min-width:0;border:0;background:transparent;padding:8px 8px;font-size:16px;outline:none}
+@media (max-width:899px){ .quick [data-act="newExp"]{display:none} }
 .quick .preview{font-size:13px;color:var(--muted);padding:0 8px 2px;min-height:20px;display:flex;flex-wrap:wrap;gap:4px 10px}
 .quick .preview b{color:var(--ink);font-weight:600}
 .quick .preview .warn{color:var(--neg)}
@@ -205,12 +209,13 @@ textarea.inp{resize:vertical;font-size:14px;line-height:1.45}
 .exp .day b{font-family:var(--f-num);font-size:18px;font-weight:500}
 .exp .day span{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 .exp .what{min-width:0}
-.exp .what .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exp .what .t{font-weight:600;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
 .exp .what .s{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
 .exp .amt{text-align:right}
 .exp .amt .a{font-family:var(--f-num);font-weight:500;font-variant-numeric:tabular-nums}
 .exp .amt .m{font-size:12px;font-family:var(--f-num);font-variant-numeric:tabular-nums}
+@media (max-width:520px){ .exp{padding:12px 14px;gap:10px} .exp .amt{max-width:112px} .exp .amt .m{line-height:1.3} }
 .exp .amt .m.pos{color:var(--pos)} .exp .amt .m.neg{color:var(--neg)} .exp .amt .m.zero{color:var(--muted)}
 .exp.settle .what .t{font-weight:500;color:var(--muted)}
 .exp.settle .day b{color:var(--pos)}
@@ -221,12 +226,12 @@ textarea.inp{resize:vertical;font-size:14px;line-height:1.45}
 .bal .name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .track{position:relative;height:30px;display:grid;grid-template-columns:1fr 1fr}
 .track::before{content:"";position:absolute;left:50%;top:2px;bottom:2px;width:1px;background:var(--line)}
-.track .l,.track .r{position:relative;display:flex;align-items:center}
-.track .l{justify-content:flex-end}
+.track .l,.track .r{position:relative;display:flex;align-items:center;gap:6px;min-width:0}
+.track .bw{flex:1;min-width:0;display:flex} .track .l .bw{justify-content:flex-end}
 .bar-n{height:20px;background:var(--neg-soft);border-radius:6px 0 0 6px;border-right:2px solid var(--neg)}
 .bar-p{height:20px;background:var(--pos-soft);border-radius:0 6px 6px 0;border-left:2px solid var(--pos)}
-.track .v{position:absolute;font-family:var(--f-num);font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap;top:50%;transform:translateY(-50%)}
-.track .l .v{left:4px;color:var(--neg)} .track .r .v{right:4px;color:var(--pos)}
+.track .v{font-family:var(--f-num);font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.track .l .v{color:var(--neg);padding-left:2px} .track .r .v{color:var(--pos);padding-right:2px}
 .track .zero{grid-column:1 / -1;text-align:center;font-size:12.5px;color:var(--muted);position:relative;z-index:1}
 .track .zero span{background:var(--surface);padding:0 6px}
 
@@ -743,7 +748,8 @@ function render(){
     setTimeout(()=>{ const i=$("#unlockIn"); if (i) i.focus(); }, 30);
     return;
   }
-  if (S.gid && !group()){
+  // Il gruppo può essere già noto da questo dispositivo: se il database non risponde o non lo trova più, va detto lo stesso
+  if (S.gid && (!group() || S.missing || (S.loadErr && !S.exps))){
     app.innerHTML = top + (S.missing
       ? `<div class="empty"><span class="eyebrow">Gruppo non trovato</span><h1>Questo link non porta a nessun gruppo.</h1><p>Controlla di aver copiato il link per intero, oppure chiedi a chi ti ha invitato di mandartelo di nuovo. Se il gruppo è stato eliminato, non si può recuperare.</p><button class="btn" data-act="home">Vai ai tuoi gruppi</button></div>`
       : S.loadErr ? `<div class="empty"><span class="eyebrow">Connessione</span><h1>Non riesco a caricare il gruppo.</h1><p>Controlla la connessione e riprova.</p><button class="btn primary" data-act="retry">Riprova</button></div>`
@@ -810,15 +816,15 @@ function renderGroup(g){
   }
 
   const quick = store.canWrite && me ? `<form class="quick" id="quickForm" autocomplete="off">
-      <div class="bar"><input id="quickIn" placeholder="Scrivi una spesa, es. Pizza 48 Luca" value="${esc(S.quick)}" aria-label="Aggiunta veloce"><button class="btn ghost small" type="button" data-act="newExp">Dettagli</button><button class="btn primary small" type="submit" id="quickGo">Aggiungi</button></div>
+      <div class="bar"><input id="quickIn" placeholder="Es. Pizza 48 Luca" value="${esc(S.quick)}" aria-label="Aggiunta veloce"><button class="btn ghost small" type="button" data-act="newExp">Dettagli</button><button class="btn primary small" type="submit" id="quickGo">Aggiungi</button></div>
       <div class="preview" id="quickPrev">${quickPreview(g)}</div></form>` : "";
 
   const tabs = `<div class="tabs" role="tablist">${[["spese","Spese"],["saldi","Saldi"],["stat","Statistiche"]].map(([k,l])=>`<button role="tab" data-act="tab" data-id="${k}" aria-selected="${S.tab===k}">${l}</button>`).join("")}</div>`;
 
   return `<div class="ghead">
-      <div class="titleline"><div style="min-width:0"><div class="eyebrow">${g.example?"Gruppo di esempio":"Gruppo"}</div><h1>${esc(g.name)}</h1>
-        <div class="meta"><span class="num">${money(total)}</span> spesi · ${real.length} ${real.length===1?"spesa":"spese"} · ${g.members.length} persone</div></div>
-        <div class="row" style="flex-wrap:nowrap"><button class="btn small primary" data-act="invite">Invita</button>${store.canWrite?`<button class="btn small" data-act="editGroup">Modifica</button>`:""}</div></div>
+      <div class="titleline"><div class="eyebrow">${g.example?"Gruppo di esempio":"Gruppo"}</div><h1>${esc(g.name)}</h1>
+        <div class="meta"><span class="num">${money(total)}</span> spesi · ${real.length} ${real.length===1?"spesa":"spese"} · ${g.members.length} persone</div>
+        <div class="row gacts"><button class="btn small primary" data-act="invite">Invita</button>${store.canWrite?`<button class="btn small" data-act="editGroup">Modifica</button>`:""}</div></div>
       ${who}${meCard}${quick}
     </div>
     ${tabs}
@@ -898,8 +904,8 @@ function renderBalances(g, bal, plan){
   const rows = g.members.map(m=>{
     const v = bal[m.id]||0, w = Math.round(Math.abs(v)/max*100);
     const track = v===0 ? `<div class="track"><div class="zero"><span>in pari</span></div></div>`
-      : v<0 ? `<div class="track"><div class="l"><div class="bar-n" style="width:${w}%"></div><span class="v">−${plain(v)}</span></div><div class="r"></div></div>`
-            : `<div class="track"><div class="l"></div><div class="r"><div class="bar-p" style="width:${w}%"></div><span class="v">+${plain(v)}</span></div></div>`;
+      : v<0 ? `<div class="track"><div class="l"><span class="v">−${plain(v)}</span><div class="bw"><div class="bar-n" style="width:${w}%"></div></div></div><div class="r"></div></div>`
+            : `<div class="track"><div class="l"></div><div class="r"><div class="bw"><div class="bar-p" style="width:${w}%"></div></div><span class="v">+${plain(v)}</span></div></div>`;
     return `<div class="name">${avatar(g,m.id)}<span>${esc(m.name)}</span></div>${track}`;
   }).join("");
   const naive = g.members.filter(m=>(bal[m.id]||0)<0).length * g.members.filter(m=>(bal[m.id]||0)>0).length;
