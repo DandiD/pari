@@ -21,6 +21,7 @@ supabase/migrations/20261020020000_admin_link.sql  link da amministratore
 supabase/migrations/20261025000000_member_count.sql numero di partecipanti visibile anche per i gruppi privati
 supabase/migrations/20261126000000_received.sql   quote ricevute nella scheda di ogni spesa
 supabase/migrations/20261126010000_pay.sql        metodi di pagamento preferiti di ogni membro
+supabase/migrations/20261205000000_currency.sql   valuta del gruppo (euro, won, yen…)
 supabase/zanego.local.sql                   ricrea "Zanego ott 26" (NON va su GitHub)
 ```
 

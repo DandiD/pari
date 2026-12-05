@@ -402,9 +402,33 @@ img{max-width:100%}
 /* ---------- helpers ---------- */
 const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fmtE = new Intl.NumberFormat("it-IT",{style:"currency",currency:"EUR"});
-const money = c => fmtE.format((c||0)/100);
-const plain = c => (Math.abs(c||0)/100).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2});
+/* ---------- valuta del gruppo ----------
+   Gli importi sono interi nell'unità più piccola della valuta: centesimi per l'euro, won interi per il won.
+   I decimali sono fissati qui e non chiesti a Intl, perché un browser diverso non deve leggere gli stessi importi in modo diverso. */
+const CURRENCIES = [
+  ["EUR","Euro",2,"Europa"],["GBP","Sterlina britannica",2,"Europa"],["CHF","Franco svizzero",2,"Europa"],["SEK","Corona svedese",2,"Europa"],
+  ["NOK","Corona norvegese",2,"Europa"],["DKK","Corona danese",2,"Europa"],["PLN","Złoty polacco",2,"Europa"],["CZK","Corona ceca",2,"Europa"],
+  ["TRY","Lira turca",2,"Europa"],
+  ["KRW","Won sudcoreano",0,"Asia"],["JPY","Yen giapponese",0,"Asia"],["CNY","Yuan cinese",2,"Asia"],["HKD","Dollaro di Hong Kong",2,"Asia"],
+  ["TWD","Dollaro taiwanese",0,"Asia"],["THB","Baht thailandese",2,"Asia"],["VND","Dong vietnamita",0,"Asia"],["SGD","Dollaro di Singapore",2,"Asia"],
+  ["MYR","Ringgit malese",2,"Asia"],["IDR","Rupia indonesiana",0,"Asia"],["PHP","Peso filippino",2,"Asia"],["INR","Rupia indiana",2,"Asia"],
+  ["LKR","Rupia singalese",2,"Asia"],["AED","Dirham degli Emirati",2,"Asia"],
+  ["USD","Dollaro statunitense",2,"Americhe e resto del mondo"],["CAD","Dollaro canadese",2,"Americhe e resto del mondo"],
+  ["MXN","Peso messicano",2,"Americhe e resto del mondo"],["BRL","Real brasiliano",2,"Americhe e resto del mondo"],
+  ["AUD","Dollaro australiano",2,"Americhe e resto del mondo"],["MAD","Dirham marocchino",2,"Americhe e resto del mondo"]
+];
+const curDigits = c => (CURRENCIES.find(x=>x[0]===c) || CURRENCIES[0])[2];
+const curOf = g => (g && CURRENCIES.some(x=>x[0]===g.currency)) ? g.currency : "EUR";
+let CUR = "", FMT, DIG = 2, FAC = 100, SYM = "€";
+function setCur(c){
+  c = CURRENCIES.some(x=>x[0]===c) ? c : "EUR"; if (c===CUR) return;
+  CUR = c; DIG = curDigits(c); FAC = 10**DIG;
+  FMT = new Intl.NumberFormat("it-IT",{style:"currency",currency:c,currencyDisplay:"narrowSymbol",useGrouping:"always",minimumFractionDigits:DIG,maximumFractionDigits:DIG});
+  SYM = (FMT.formatToParts(0).find(x=>x.type==="currency")||{value:c}).value;
+}
+setCur("EUR");
+const money = c => FMT.format((c||0)/FAC);
+const plain = c => (Math.abs(c||0)/FAC).toLocaleString("it-IT",{useGrouping:"always",minimumFractionDigits:DIG,maximumFractionDigits:DIG});
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-3);
 const today = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
 const MONTHS = ["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"];
@@ -421,17 +445,19 @@ const CATS = [
   {k:"altro",l:"Altro",c:"var(--c8)",w:[]}
 ];
 const catOf = k => CATS.find(c=>c.k===k) || CATS[CATS.length-1];
+// Importo scritto → intero nell'unità più piccola della valuta del gruppo. Accetta simbolo o codice prima o dopo.
 function parseCents(str){
   if (str==null) return NaN;
-  let s = String(str).replace(/[€\s]/g,"").replace(/eur(o)?$/i,"");
+  let s = String(str).replace(/\s/g,"").replace(/^[^\d.,]+/,"").replace(/[^\d.,]+$/,"");
   if (!s) return NaN;
+  if (DIG===0 && /^\d{1,3}([.,]\d{3})+$/.test(s)) s = s.replace(/[.,]/g,"");   // 15.000 won
   if (s.includes(",") && s.includes(".")) s = s.replace(/\./g,"");
   s = s.replace(",",".");
   if (!/^\d*\.?\d*$/.test(s)) return NaN;
   const v = parseFloat(s);
-  return isFinite(v) ? Math.round(v*100) : NaN;
+  return isFinite(v) ? Math.round(v*FAC) : NaN;
 }
-const centsToInput = c => (c/100).toFixed(2).replace(".",",");
+const centsToInput = c => (c/FAC).toFixed(DIG).replace(".",",");
 const initials = n => (n||"?").trim().split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase();
 const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
 const lsSet = (k,v) => { try { v==null ? localStorage.removeItem(k) : localStorage.setItem(k,v); } catch(e){} };
@@ -490,19 +516,25 @@ function settlePlan(b, members){
 }
 
 /* ---------- quick add parser ---------- */
-const FILLER = new Set(["pagato","pagata","pagati","pagate","ha","da","di","per","paga","pago","eur","euro","€","l'ha","lha"]);
+const FILLER = new Set(["pagato","pagata","pagati","pagate","ha","da","di","per","paga","pago","eur","euro","€","won","yen","yuan","baht","dong","dollari","dollaro","l'ha","lha"]);
+// Un numero, con simbolo o codice della valuta attaccato prima o dopo (48, 48€, ₩15.000, 15000krw)
+function isAmountTok(t){
+  const sym = SYM.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const cur = `(?:[€$£¥₩₫฿₹₱]|${sym}|${CUR}|eur)?`;
+  return new RegExp(`^${cur}\\d+(?:[.,]\\d+)*${cur}$`, "i").test(t);
+}
 function parseQuick(text, g, me){
   const toks = text.trim().split(/\s+/).filter(Boolean);
   let amount = NaN, payer = null; const rest = [];
   for (const t of toks){
     const low = t.toLowerCase().replace(/[.,;:!]+$/,"");
-    if (isNaN(amount) && /^€?\d+([.,]\d{1,2})?€?$/.test(t)) { amount = parseCents(t); continue; }
+    if (isNaN(amount) && isAmountTok(t)) { amount = parseCents(t); continue; }
     if (!payer){
       if ((low==="io"||low==="me") && me){ payer = me; continue; }
       const m = g.members.find(m => { const n=m.name.toLowerCase(); return n===low || (low.length>=3 && n.split(/\s+/)[0]===low); });
       if (m){ payer = m.id; continue; }
     }
-    if (FILLER.has(low)) continue;
+    if (FILLER.has(low) || low===CUR.toLowerCase() || low===SYM.toLowerCase()) continue;
     rest.push(t);
   }
   let title = rest.join(" ").trim();
@@ -520,7 +552,7 @@ const KNOWN = "pari.groups";
 function knownGroups(){ try { const v = JSON.parse(lsGet(KNOWN)||"[]"); return Array.isArray(v) ? v : []; } catch(e){ return []; } }
 function rememberGroup(g){
   const list = knownGroups().filter(x=>x.id!==g.id);
-  list.unshift({id:g.id, name:g.name, members:g.members, example:!!g.example, private:!!g.private, updatedAt:g.updatedAt||Date.now()});
+  list.unshift({id:g.id, name:g.name, members:g.members, currency:curOf(g), example:!!g.example, private:!!g.private, updatedAt:g.updatedAt||Date.now()});
   lsSet(KNOWN, JSON.stringify(list.slice(0,50)));
 }
 function forgetGroup(gid){ lsSet(KNOWN, JSON.stringify(knownGroups().filter(x=>x.id!==gid))); }
@@ -609,8 +641,15 @@ const store = {
     const { id, ...body } = g; body.updatedAt = Date.now();
     if (this.mode==="remote"){
       const isNew = !this.full[id];
-      await this.rpc("pari_save_group", { p_group:id, p_name:body.name, p_members:body.members, p_example:!!body.example, p_token:tokenOf(id), p_admin:adminOf(id) });
-      this.full[id] = { ...(isNew ? {private:false, hasAdmin:!!adminOf(id)} : this.full[id]), id, name:body.name, members:body.members, example:!!body.example, updatedAt:body.updatedAt };
+      const args = { p_group:id, p_name:body.name, p_members:body.members, p_example:!!body.example, p_token:tokenOf(id), p_admin:adminOf(id) };
+      const currency = curOf(body);
+      try { await this.rpc("pari_save_group", { ...args, p_currency:currency }); }
+      catch(err){
+        // Database senza la migrazione della valuta: per l'euro va bene salvare come prima
+        if (!(err && err.code==="PGRST202" && currency==="EUR")) throw err;
+        await this.rpc("pari_save_group", args);
+      }
+      this.full[id] = { ...(isNew ? {private:false, hasAdmin:!!adminOf(id)} : this.full[id]), id, name:body.name, members:body.members, currency, example:!!body.example, updatedAt:body.updatedAt };
       rememberGroup(this.full[id]); this.notifyGroups();
       if (S.gid===id) await this.changed();
       return;
@@ -719,6 +758,7 @@ function handleWriteError(err, fallback){
   if (/group_not_found/.test(m)){ toast("Questo gruppo non esiste più."); return true; }
   if (/group_full/.test(m)){ toast("Il gruppo ha troppe spese: eliminane qualcuna vecchia."); return true; }
   if (/locked/.test(m)){ toast("La password del gruppo è cambiata: inseriscila di nuovo."); lsSet("pari.tok."+S.gid, null); closeSheet(); if (S.gid) openGroup(S.gid); return true; }
+  if (/currency_locked/.test(m)){ toast("Il gruppo ha già spese: puoi passare solo a una valuta con gli stessi decimali."); return true; }
   if (/not_admin/.test(m)){ toast("Solo chi ha creato il gruppo può farlo."); return true; }
   if (/not_author/.test(m)){ toast("Solo chi ha inserito la spesa può modificarla o eliminarla."); return true; }
   if (/invalid_pay/.test(m)){ toast("Controlla i dati di pagamento: qualcosa non torna."); return true; }
@@ -729,6 +769,7 @@ function handleWriteError(err, fallback){
 /* ---------- render ---------- */
 function render(){
   const app = $("#app");
+  setCur(curOf(S.gid && group()));
   const acts = (canInstall() ? `<button class="btn small" data-act="install">Installa l'app</button>` : "") + (S.gid && group() ? `<button class="btn ghost small" data-act="home">← Tutti i gruppi</button>` : "");
   const top = `<div class="top${acts?" has-acts":""}"><div class="brand"><b>pari<i>.</i></b><span>conti divisi, senza limiti</span></div>${acts?`<div class="acts">${acts}</div>`:""}</div>`;
   const banner = store.mode==="local" ? `<div class="banner">Anteprima: il database non è ancora collegato, quindi vedi un gruppo di esempio e le modifiche non vengono salvate. Inserisci la chiave di Supabase in config.js.</div>`
@@ -811,7 +852,7 @@ function renderGroup(g){
   } else {
     const v = bal[me]||0;
     const lbl = v>0 ? "Ti devono" : v<0 ? "Devi dare" : "Sei in pari";
-    meCard = `<div class="me"><div><div class="eyebrow">${avatar(g,me,"mini")} ${esc(memberName(g,me))} · ${lbl}</div><div class="big ${v>0?"pos":v<0?"neg":""}">${v?money(Math.abs(v)):"0,00 €"}</div></div>
+    meCard = `<div class="me"><div><div class="eyebrow">${avatar(g,me,"mini")} ${esc(memberName(g,me))} · ${lbl}</div><div class="big ${v>0?"pos":v<0?"neg":""}">${money(Math.abs(v))}</div></div>
       <div class="hint">${nextPayer ? (nextPayer[0]===me ? `La prossima spesa <b>tocca a te</b>` : `La prossima spesa tocca a <b>${esc(memberName(g,nextPayer[0]))}</b>`) : "Nessuno è in debito"}<br><button class="linkbtn" data-act="changeMe">Non sei ${esc(memberName(g,me))}? Cambia</button>${store.canWrite?`<br><button class="linkbtn" data-act="payMe">${payOf(g,me)?"I tuoi metodi di pagamento":"Come vuoi essere pagato?"}</button>`:""}</div></div>`;
   }
 
@@ -990,7 +1031,7 @@ function expenseSheet(g, existing, prefill){
     ${isSettle ? `<p class="muted" style="margin:0">${esc(memberName(g,e.payer))} ha dato <span class="num">${money(e.amount)}</span> a ${esc(memberName(g,settleTo))} il ${esc(e.date)}.</p>` : `
     ${existing ? `<div class="rcv" id="f-rcv"></div>` : ""}
     <div class="field"><label for="f-title">Descrizione</label><input class="inp" id="f-title" value="${esc(e.title)}" placeholder="Es. Cena in trattoria"></div>
-    <div class="grid2"><div class="field"><label for="f-amount">Importo</label><input class="inp amount" id="f-amount" inputmode="decimal" value="${e.amount?centsToInput(e.amount):""}" placeholder="0,00"></div>
+    <div class="grid2"><div class="field"><label for="f-amount">Importo</label><input class="inp amount" id="f-amount" inputmode="decimal" value="${e.amount?centsToInput(e.amount):""}" placeholder="${centsToInput(0)}"></div>
       <div class="field"><label for="f-payer">Ha pagato</label><select class="inp" id="f-payer">${g.members.map(m=>`<option value="${esc(m.id)}"${m.id===e.payer?" selected":""}>${esc(m.name)}</option>`).join("")}</select></div></div>
     <div class="grid2"><div class="field"><label for="f-date">Data</label><input class="inp" type="date" id="f-date" value="${esc(e.date)}"></div>
       <div class="field"><label for="f-cat">Categoria</label><select class="inp" id="f-cat">${CATS.map(c=>`<option value="${c.k}"${c.k===e.cat?" selected":""}>${c.l}</option>`).join("")}</select></div></div>
@@ -1142,12 +1183,13 @@ function payBlock(g, t, me){
   if (t.from!==me) return p ? `<div class="paynames">${t.to===me?"Ti pagano con":to+" accetta"}: ${payNames(p)}</div>` : "";
   if (!p) return `<div class="paynames">${to} non ha ancora aggiunto i metodi di pagamento.</div>`;
   const amt = plain(t.amt), rows = [];
-  if (p.sat) rows.push(`<div class="pm"><span class="ic sat">S</span><span class="tt">Satispay<small>nell'app scrivi ${amt} €</small></span><a class="btn small primary" href="${esc(p.sat)}" target="_blank" rel="noopener noreferrer">Apri</a></div>`);
-  else if (p.satTel) rows.push(`<div class="pm"><span class="ic sat">S</span><span class="tt">Satispay<small class="mono">${esc(p.satTel)}</small></span><button class="btn small" data-act="copyVal" data-v="${esc(p.satTel)}" data-l="Numero">Copia</button></div>`);
-  if (p.pp) rows.push(`<div class="pm"><span class="ic pp">P</span><span class="tt">PayPal<small>importo già scritto</small></span><a class="btn small primary" href="https://paypal.me/${encodeURIComponent(p.pp)}/${(t.amt/100).toFixed(2)}" target="_blank" rel="noopener noreferrer">Apri</a></div>`);
+  const eur = CUR==="EUR";   // Satispay funziona solo in euro
+  if (p.sat && eur) rows.push(`<div class="pm"><span class="ic sat">S</span><span class="tt">Satispay<small>nell'app scrivi ${amt} €</small></span><a class="btn small primary" href="${esc(p.sat)}" target="_blank" rel="noopener noreferrer">Apri</a></div>`);
+  else if (p.satTel && eur) rows.push(`<div class="pm"><span class="ic sat">S</span><span class="tt">Satispay<small class="mono">${esc(p.satTel)}</small></span><button class="btn small" data-act="copyVal" data-v="${esc(p.satTel)}" data-l="Numero">Copia</button></div>`);
+  if (p.pp) rows.push(`<div class="pm"><span class="ic pp">P</span><span class="tt">PayPal<small>importo già scritto</small></span><a class="btn small primary" href="https://paypal.me/${encodeURIComponent(p.pp)}/${(t.amt/FAC).toFixed(DIG)}${eur?"":CUR}" target="_blank" rel="noopener noreferrer">Apri</a></div>`);
   else if (p.ppEmail) rows.push(`<div class="pm"><span class="ic pp">P</span><span class="tt">PayPal<small>${esc(p.ppEmail)}</small></span><button class="btn small" data-act="copyVal" data-v="${esc(p.ppEmail)}" data-l="Email">Copia</button></div>`);
   if (p.iban) rows.push(`<div class="pm"><span class="ic bon">€</span><span class="tt">Bonifico a ${esc(p.holder||memberName(g,t.to))}<small class="mono">${esc(ibanFmt(p.iban))}</small></span><button class="btn small" data-act="copyVal" data-v="${esc(p.iban)}" data-l="IBAN">Copia</button></div>`);
-  return `<div class="paybox"><div class="lrow" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="lead">Come pagare ${to}:</span><button class="btn ghost small" data-act="copyVal" data-v="${amt}" data-l="Importo">Copia ${amt} €</button></div><div class="pms">${rows.join("")}</div></div>`;
+  return `<div class="paybox"><div class="lrow" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="lead">Come pagare ${to}:</span><button class="btn ghost small" data-act="copyVal" data-v="${amt}" data-l="Importo">Copia ${esc(money(t.amt))}</button></div><div class="pms">${rows.join("")}</div></div>`;
 }
 
 const PAY_INFO = {
@@ -1249,11 +1291,18 @@ function paySheet(g, mid){
   });
 }
 
+// Con spese già registrate non si passa tra valute con decimali diversi: gli importi salvati cambierebbero valore
+function curOptions(sel, locked){
+  const d = curDigits(sel), regions = [...new Set(CURRENCIES.map(c=>c[3]))];
+  return regions.map(r=>`<optgroup label="${esc(r)}">${CURRENCIES.filter(c=>c[3]===r).map(([k,l,dg])=>
+    `<option value="${k}"${k===sel?" selected":""}${locked && dg!==d?" disabled":""}>${esc(l)} (${k})</option>`).join("")}</optgroup>`).join("");
+}
 function groupSheet(existing){
   const g = existing ? JSON.parse(JSON.stringify(existing)) : {id:secureId(), name:"", members:[], createdAt:Date.now()};
   const involved = new Set();
   if (existing && S.exps) S.exps.forEach(e=>{ involved.add(e.payer); Object.keys(e.parts||{}).forEach(k=>involved.add(k)); });
   let confirmDel = false;
+  const hasExp = !!(existing && S.exps && S.exps.length);
   const remote = store.mode==="remote", admin = !existing || isAdmin(existing);
   const pass = !remote ? ""
     : !existing ? `<div class="field"><label for="g-pass">Password (facoltativa)</label>${pwInput(`id="g-pass" autocomplete="new-password" placeholder="Consigliata: senza, chiunque può entrare"`)}
@@ -1265,6 +1314,8 @@ function groupSheet(existing){
     : g.private ? `<p class="muted" style="margin:0;font-size:13px">Gruppo privato. Solo chi l'ha creato può cambiare la password o eliminarlo.</p>` : "";
   const html = `<div class="sh"><h2>${existing?"Modifica gruppo":"Nuovo gruppo"}</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
     <div class="field"><label for="g-name">Nome</label><input class="inp" id="g-name" value="${esc(g.name)}" placeholder="Es. Casa via Po, Sardegna 2027"></div>
+    <div class="field"><label for="g-cur">Valuta</label><select class="inp" id="g-cur">${curOptions(curOf(g), hasExp)}</select>
+      ${hasExp?`<span class="muted" style="font-size:12.5px">Il gruppo ha già spese: cambiando valuta cambia il simbolo, gli importi restano gli stessi numeri e non vengono convertiti. Le valute senza decimali (come won e yen) si scelgono solo in un gruppo senza spese.</span>`:""}</div>
     <div class="field"><span class="flabel">Persone</span><div id="g-members"></div>
       <form class="row" id="g-add" style="margin-top:6px;flex-wrap:nowrap"><input class="inp" id="g-new" placeholder="Nome" style="flex:1"><button class="btn" type="submit">Aggiungi</button></form></div>
     ${pass}
@@ -1308,14 +1359,14 @@ function groupSheet(existing){
     };
     save.onclick = async ()=>{
       const pending = $("#g-new",root).value.trim(); if (pending){ pending.split(",").map(s=>s.trim()).filter(Boolean).forEach(n=>g.members.push({id:uid(),name:n})); }
-      g.name = $("#g-name",root).value.trim(); g.members = g.members.map(m=>({id:m.id, name:m.name.trim()})).filter(m=>m.name || involved.has(m.id));
+      g.name = $("#g-name",root).value.trim(); g.currency = $("#g-cur",root).value; g.members = g.members.map(m=>({id:m.id, name:m.name.trim()})).filter(m=>m.name || involved.has(m.id));
       const newPass = !existing && remote ? $("#g-pass",root).value : "";
       if (newPass && (newPass.length<4 || newPass.length>72)){ st.hidden=false; st.className="status bad"; st.textContent="La password deve avere da 4 a 72 caratteri."; return; }
       if (!existing && !adminOf(g.id)) lsSet("pari.adm."+g.id, secureId(32));
       save.disabled = true;
       try { await store.saveGroup(g); if (newPass) await store.setPassword(g.id, newPass);
         closeSheet(); if (!existing){ openGroup(g.id); if (remote) adminLinkSheet(g); } toast(existing?"Gruppo aggiornato":newPass?"Gruppo privato creato":"Gruppo creato"); }
-      catch(err){ save.disabled=false; st.hidden=false; st.className="status bad"; st.textContent = err && err.code==="quota_exceeded" ? "Spazio esaurito per nuovi gruppi." : "Salvataggio non riuscito. Riprova."; }
+      catch(err){ save.disabled=false; if (/currency_locked/.test(String(err && err.message))){ handleWriteError(err); return; } st.hidden=false; st.className="status bad"; st.textContent = err && err.code==="quota_exceeded" ? "Spazio esaurito per nuovi gruppi." : "Salvataggio non riuscito. Riprova."; }
     };
   });
 }
