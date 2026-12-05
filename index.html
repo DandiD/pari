@@ -462,10 +462,11 @@ async function fxRate(src, from, date){
   return FXC[key] = out;
 }
 // Stima in euro di una spesa con la carta di chi ha pagato (più l'eventuale commissione della sua banca)
-async function eurEstimate(g, amount, payer, date){
-  const card = cardOf(g, payer), cur = curOf(g);
+// In contanti: sempre cambio BCE, senza commissioni della banca
+async function eurEstimate(g, amount, payer, date, cash){
+  const card = cash ? "" : cardOf(g, payer), cur = curOf(g);
   const fx = await fxRate(card==="mc"||card==="visa" ? card : "ecb", cur, date);
-  const fee = feeOf(g, payer);
+  const fee = cash ? 0 : feeOf(g, payer);
   const rate = fx.rate * (1 + fee/100);
   return { eur: Math.round(amount / 10**curDigits(cur) * rate * 100), fx: { src:fx.src, rate:+rate.toPrecision(8), date:fx.date, ...(fee?{fee}:{}) } };
 }
@@ -473,8 +474,8 @@ async function eurEstimate(g, amount, payer, date){
 async function withEur(g, e, prev){
   if (!settlesApart(g) || e.kind==="settle") return e;
   if (e.fx && e.fx.src==="bank" && e.eur>0) return e;
-  if (prev && prev.eur>0 && prev.amount===e.amount && prev.payer===e.payer && prev.date===e.date) return e;
-  try { return { ...e, ...(await eurEstimate(g, e.amount, e.payer, e.date)) }; }
+  if (prev && prev.eur>0 && prev.amount===e.amount && prev.payer===e.payer && prev.date===e.date && !!prev.cash===!!e.cash) return e;
+  try { return { ...e, ...(await eurEstimate(g, e.amount, e.payer, e.date, !!e.cash)) }; }
   catch(err){ const { eur, fx, ...rest } = e; return rest; }
 }
 // Euro di una spesa; per quelle senza (rete assente al salvataggio) il cambio medio delle altre o quello BCE di oggi
@@ -595,7 +596,8 @@ function isAmountTok(t){
 }
 function parseQuick(text, g, me){
   const toks = text.trim().split(/\s+/).filter(Boolean);
-  let amount = NaN, payer = null; const rest = [];
+  let amount = NaN, payer = null, cash = false; const rest = [];
+  const apart = settlesApart(g);
   for (const t of toks){
     const low = t.toLowerCase().replace(/[.,;:!]+$/,"");
     if (isNaN(amount) && isAmountTok(t)) { amount = parseCents(t); continue; }
@@ -604,6 +606,7 @@ function parseQuick(text, g, me){
       const m = g.members.find(m => { const n=m.name.toLowerCase(); return n===low || (low.length>=3 && n.split(/\s+/)[0]===low); });
       if (m){ payer = m.id; continue; }
     }
+    if (apart && (low==="contanti" || low==="contante" || low==="cash")){ cash = true; continue; }
     if (FILLER.has(low) || low===CUR.toLowerCase() || low===SYM.toLowerCase()) continue;
     rest.push(t);
   }
@@ -611,7 +614,7 @@ function parseQuick(text, g, me){
   if (title) title = title[0].toUpperCase()+title.slice(1);
   const words = title.toLowerCase().split(/\s+/);
   const cat = (CATS.find(c=>c.w.some(w=>words.includes(w))) || catOf("altro")).k;
-  return { title, amount, payer: payer || me || (g.members[0] && g.members[0].id), payerGuessed: !payer, cat };
+  return { title, amount, payer: payer || me || (g.members[0] && g.members[0].id), payerGuessed: !payer, cat, cash };
 }
 
 /* ---------- store: Supabase, or an in-memory preview when it isn't configured ---------- */
@@ -952,12 +955,12 @@ function renderGroup(g){
 }
 
 function quickPreview(g){
-  if (!S.quick.trim()) return `<span>Importo, cosa e chi ha pagato, in qualsiasi ordine. Si divide in parti uguali tra tutti.</span>`;
+  if (!S.quick.trim()) return `<span>Importo, cosa e chi ha pagato, in qualsiasi ordine${settlesApart(g)?`; aggiungi "contanti" se non hai usato la carta`:""}. Si divide in parti uguali tra tutti.</span>`;
   const p = parseQuick(S.quick, g, getMe(g.id));
   const bits = [];
   bits.push(p.title ? `<b>${esc(p.title)}</b>` : `<span class="warn">Manca la descrizione</span>`);
   bits.push(isNaN(p.amount)||p.amount<=0 ? `<span class="warn">Manca l'importo</span>` : `<b class="num">${money(p.amount)}</b>`);
-  bits.push(`paga <b>${esc(memberName(g,p.payer))}</b>${p.payerGuessed?"":""}`);
+  bits.push(`paga <b>${esc(memberName(g,p.payer))}</b>${p.cash?" in contanti":""}`);
   bits.push(`${g.members.length} parti da <span class="num">${isNaN(p.amount)?"–":money(Math.floor(p.amount/g.members.length))}</span>`);
   bits.push(`<span><i class="dot" style="background:${catOf(p.cat).c}"></i> ${catOf(p.cat).l}</span>`);
   return bits.map(b=>`<span>${b}</span>`).join("");
@@ -1007,7 +1010,7 @@ function renderLedger(g, exps, me){
     const eurL = !settlesApart(g) ? "" : e.eur>0 ? `<div class="m zero" title="${esc(e.fx ? FX_SRC[e.fx.src]||"" : "")}">${e.fx && e.fx.src==="bank" ? "" : "≈ "}${fmtIn(SETTLE, e.eur)}</div>` : `<div class="m zero">euro da calcolare</div>`;
     const modeL = e.mode==="equal" ? (n===g.members.length?"tutti":`${n} su ${g.members.length}`) : e.mode==="exact" ? "importi esatti" : e.mode==="percent" ? "a percentuale" : "a quote";
     html += swipeWrap(g, e, `<button class="exp" data-act="editExp" data-id="${esc(e.id)}"><div class="day"><b>${day}</b><span>${mon}</span></div>
-      <div class="what"><div class="t">${esc(e.title)}</div><div class="s"><i class="dot" style="background:${c.c}"></i>${esc(memberName(g,e.payer))} ha pagato · ${modeL}${e.addedBy && e.addedBy!==e.payer ? ` · inserita da ${esc(memberName(g,e.addedBy))}` : ""}</div>${progress}</div>
+      <div class="what"><div class="t">${esc(e.title)}</div><div class="s"><i class="dot" style="background:${c.c}"></i>${esc(memberName(g,e.payer))} ha pagato${e.cash && settlesApart(g) ? " in contanti" : ""} · ${modeL}${e.addedBy && e.addedBy!==e.payer ? ` · inserita da ${esc(memberName(g,e.addedBy))}` : ""}</div>${progress}</div>
       <div class="amt"><div class="a">${money(e.amount)}</div>${eurL}${mine}</div></button>`);
   }
   return html + `</div>`;
@@ -1030,7 +1033,7 @@ function renderBalances(g, bal, plan){
         ${store.canWrite?`<div class="act"><button class="btn small" data-act="settle" data-i="${i}">Segna come pagato</button></div>`:""}</div>`).join("")}
       <div class="foot"><span class="muted" style="font-size:12.5px">${naive>plan.length?`Semplificato: ${plan.length} invece di ${naive}`:"Il percorso più corto"}</span><button class="btn ghost small" data-act="copy">Copia riepilogo</button></div></div>`
     : `<div class="receipt"><div class="head"><h2>Per chiudere i conti</h2></div><div class="square">Siete in pari. Nessun pagamento da fare.</div></div>`;
-  const fxNote = settlesApart(g) ? `<p class="muted" style="margin:0 0 10px;font-size:12.5px">In euro: ogni spesa in ${esc(curName(curOf(g)))} conta per quanto è costata a chi l'ha pagata, al cambio della sua carta.</p>` : "";
+  const fxNote = settlesApart(g) ? `<p class="muted" style="margin:0 0 10px;font-size:12.5px">In euro: ogni spesa in ${esc(curName(curOf(g)))} conta per quanto è costata a chi l'ha pagata: al cambio della sua carta, o BCE per i contanti.</p>` : "";
   return `<div class="card"><h2>Saldi <span class="muted" style="font-size:12.5px;font-family:var(--f-body);font-weight:500">a sinistra chi deve, a destra chi riceve</span></h2>${fxNote}<div class="bal">${rows}</div></div>${receipt}`;
 }
 
@@ -1109,7 +1112,8 @@ function expenseSheet(g, existing, prefill){
     <div class="field"><label for="f-title">Descrizione</label><input class="inp" id="f-title" value="${esc(e.title)}" placeholder="Es. Cena in trattoria"></div>
     <div class="grid2"><div class="field"><label for="f-amount">Importo</label><input class="inp amount" id="f-amount" inputmode="decimal" value="${e.amount?centsToInput(e.amount):""}" placeholder="${centsToInput(0)}"></div>
       <div class="field"><label for="f-payer">Ha pagato</label><select class="inp" id="f-payer">${g.members.map(m=>`<option value="${esc(m.id)}"${m.id===e.payer?" selected":""}>${esc(m.name)}</option>`).join("")}</select></div></div>
-    ${apart ? `<div class="field"><label for="f-eur">In euro</label><input class="inp amount" id="f-eur" inputmode="decimal" placeholder="—" value="${e.eur>0 ? withCur(SETTLE, ()=>centsToInput(e.eur)) : ""}">
+    ${apart ? `<div class="field"><span class="flabel">Pagato con</span><div class="seg" id="f-paid">${[["card","Carta"],["cash","Contanti"]].map(([k,l])=>`<button type="button" data-paid="${k}" aria-pressed="${(k==="cash")===!!e.cash}">${l}</button>`).join("")}</div></div>
+    <div class="field"><label for="f-eur">In euro</label><input class="inp amount" id="f-eur" inputmode="decimal" placeholder="—" value="${e.eur>0 ? withCur(SETTLE, ()=>centsToInput(e.eur)) : ""}">
       <span class="muted" id="f-eurn" style="font-size:12.5px"></span></div>` : ""}
     <div class="grid2"><div class="field"><label for="f-date">Data</label><input class="inp" type="date" id="f-date" value="${esc(e.date)}"></div>
       <div class="field"><label for="f-cat">Categoria</label><select class="inp" id="f-cat">${CATS.map(c=>`<option value="${c.k}"${c.k===e.cat?" selected":""}>${c.l}</option>`).join("")}</select></div></div>
@@ -1175,8 +1179,11 @@ function expenseSheet(g, existing, prefill){
     amtEl.addEventListener("input", refresh); $("#f-title",root).addEventListener("input", refresh);
     // Euro: stima col cambio della carta di chi paga, finché non si scrive l'addebito vero
     const eurEl = $("#f-eur",root), eurN = $("#f-eurn",root);
-    let manual = !!(e.fx && e.fx.src==="bank"), eurT = 0, eurSeq = 0;
-    const eurNote = fx => { const c = cardOf(g, $("#f-payer",root).value);
+    let manual = !!(e.fx && e.fx.src==="bank"), eurT = 0, eurSeq = 0, cash = !!e.cash;
+    root.querySelectorAll("#f-paid button").forEach(b=>b.onclick=()=>{ cash = b.dataset.paid==="cash";
+      root.querySelectorAll("#f-paid button").forEach(x=>x.setAttribute("aria-pressed", x===b)); estimate(); });
+    const eurNote = fx => { const c = cash ? "" : cardOf(g, $("#f-payer",root).value);
+      if (cash) return `Contanti: cambio BCE del ${+fx.date.slice(8,10)} ${MONTHS[+fx.date.slice(5,7)-1]||""}. Se hai cambiato a un tasso diverso, scrivi qui gli euro.`;
       return `Stima al ${FX_SRC[fx.src]} del ${+fx.date.slice(8,10)} ${MONTHS[+fx.date.slice(5,7)-1]||""}${fx.fee?` più ${String(fx.fee).replace(".",",")}% della banca`:""}${(c==="mc"||c==="visa") && fx.src==="ecb" ? ` (il circuito ${c==="mc"?"Mastercard":"Visa"} non ha risposto)` : ""}${!c ? `. Chi ha pagato non ha indicato la carta` : ""}. Se hai l'addebito della banca, scrivilo qui.`; };
     function estimate(){
       if (!eurEl || manual) return;
@@ -1184,7 +1191,7 @@ function expenseSheet(g, existing, prefill){
       const amount = curAmt(); if (!(amount>0)){ eurEl.value=""; eurN.textContent=""; return; }
       eurT = setTimeout(async ()=>{
         const seq = ++eurSeq; eurN.textContent = "Calcolo il cambio…";
-        try { const r = await eurEstimate(g, amount, $("#f-payer",root).value, $("#f-date",root).value||today()); if (seq!==eurSeq || manual) return;
+        try { const r = await eurEstimate(g, amount, $("#f-payer",root).value, $("#f-date",root).value||today(), cash); if (seq!==eurSeq || manual) return;
           eurEl.value = withCur(SETTLE, ()=>centsToInput(r.eur)); eurN.textContent = eurNote(r.fx); }
         catch(err){ if (seq===eurSeq) eurN.textContent = "Cambio non disponibile adesso: lo calcolo al salvataggio, o scrivi l'addebito della banca."; }
       }, 350);
@@ -1205,7 +1212,8 @@ function expenseSheet(g, existing, prefill){
     if (!existing) setTimeout(()=>{ (prefill&&prefill.title ? amtEl : $("#f-title",root)).focus(); }, 30);
     save.onclick = async ()=>{
       const r = compute(); if (!r.ok) return;
-      let out = {...e, title:$("#f-title",root).value.trim(), amount:r.amount, payer:$("#f-payer",root).value, date:$("#f-date",root).value||today(), cat:$("#f-cat",root).value, mode, parts:r.parts};
+      let out = {...e, ...(apart && cash ? {cash:true} : {}), title:$("#f-title",root).value.trim(), amount:r.amount, payer:$("#f-payer",root).value, date:$("#f-date",root).value||today(), cat:$("#f-cat",root).value, mode, parts:r.parts};
+      if (!(apart && cash)) delete out.cash;
       if (eurEl && manual){
         const c = withCur(SETTLE, ()=>parseCents(eurEl.value));
         if (!(c>0)){ eurN.textContent = "Scrivi l'importo in euro, per esempio 38,80."; eurEl.focus(); return; }
@@ -1405,7 +1413,7 @@ function paySheet(g, mid){
 function cardSheet(g, mid){
   const m = memberOf(g, mid);
   const html = `<div class="sh"><h2>Con che carta paghi?</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
-    <p class="muted" style="margin:0;font-size:14px">Le spese che paghi tu in ${esc(curName(curOf(g)))} diventano euro al cambio del tuo circuito, nel giorno della spesa. Se in una spesa scrivi l'addebito della banca, vale quello.</p>
+    <p class="muted" style="margin:0;font-size:14px">Le spese che paghi tu in ${esc(curName(curOf(g)))} diventano euro al cambio del tuo circuito, nel giorno della spesa. Quelle in contanti usano il cambio BCE. Se in una spesa scrivi l'addebito della banca, vale quello.</p>
     <div class="field"><span class="flabel">Circuito</span>${CARDS.map(([k,l])=>`<label class="mrow" style="cursor:pointer;gap:10px"><input type="radio" name="card" value="${k}"${m.card===k?" checked":""}><span>${esc(l)}</span></label>`).join("")}
       <span class="muted" style="font-size:12.5px">Con un'altra carta Pari usa il cambio della BCE.</span></div>
     <div class="field"><label for="c-fee">Commissione della tua banca sul cambio (%)</label><input class="inp" id="c-fee" inputmode="decimal" placeholder="0" value="${m.fee>0 ? String(m.fee).replace(".",",") : ""}" style="max-width:120px">
@@ -1425,7 +1433,7 @@ function cardSheet(g, mid){
         await store.saveGroup({ ...g, members });
         const g2 = { ...g, members };
         // Ricalcola le tue spese stimate (non quelle con l'addebito scritto a mano)
-        const mine = (S.exps||[]).filter(e=>e.payer===mid && e.kind!=="settle" && !(e.fx && e.fx.src==="bank") && canEditExp(g2, e));
+        const mine = (S.exps||[]).filter(e=>e.payer===mid && e.kind!=="settle" && !e.cash && !(e.fx && e.fx.src==="bank") && canEditExp(g2, e));
         let n = 0; for (const e of mine){ try { const x = await withEur(g2, { ...e, eur:undefined, fx:undefined }); if (x.eur>0 && x.eur!==e.eur){ await store.saveExpense(g.id, x); n++; } } catch(err){} }
         closeSheet(); toast(n ? `Carta salvata, ricalcolate ${n} ${n===1?"spesa":"spese"}` : "Carta salvata"); render();
       } catch(err){ save.disabled=false; if (!handleWriteError(err)){ st.hidden=false; st.className="status bad"; st.textContent="Salvataggio non riuscito. Riprova."; } }
@@ -1775,7 +1783,7 @@ document.addEventListener("submit", async ev=>{
   const g = group(); if (!g || !S.quick.trim()) return;
   const p = parseQuick(S.quick, g, getMe(g.id));
   if (!p.title || isNaN(p.amount) || p.amount<=0){ expenseSheet(g, null, p); return; }
-  const e = {id:uid(), kind:"expense", title:p.title, amount:p.amount, payer:p.payer, cat:p.cat, date:today(), mode:"equal", parts:Object.fromEntries(g.members.map(m=>[m.id,1])), createdAt:Date.now(), addedBy:getMe(g.id)};
+  const e = {id:uid(), kind:"expense", title:p.title, amount:p.amount, payer:p.payer, cat:p.cat, date:today(), mode:"equal", parts:Object.fromEntries(g.members.map(m=>[m.id,1])), createdAt:Date.now(), addedBy:getMe(g.id), ...(p.cash?{cash:true}:{})};
   const btn = $("#quickGo"); if (btn) btn.disabled = true;
   try { await store.saveExpense(g.id, await withEur(g, e)); S.quick=""; S.focusQuick=true; render(); toast(`${p.title}, ${money(p.amount)} aggiunta`, ()=>store.deleteExpense(g.id, e.id)); }
   catch(err){ if (btn) btn.disabled=false; handleWriteError(err, "Non è stato possibile salvare. Riprova."); }
