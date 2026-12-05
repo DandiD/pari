@@ -418,6 +418,7 @@ const CURRENCIES = [
   ["AUD","Dollaro australiano",2,"Americhe e resto del mondo"],["MAD","Dirham marocchino",2,"Americhe e resto del mondo"]
 ];
 const curDigits = c => (CURRENCIES.find(x=>x[0]===c) || CURRENCIES[0])[2];
+const curName = c => ((CURRENCIES.find(x=>x[0]===c)||[])[1]||c).split(" ")[0].toLowerCase();
 const curOf = g => (g && CURRENCIES.some(x=>x[0]===g.currency)) ? g.currency : "EUR";
 let CUR = "", FMT, DIG = 2, FAC = 100, SYM = "€";
 function setCur(c){
@@ -429,6 +430,68 @@ function setCur(c){
 setCur("EUR");
 const money = c => FMT.format((c||0)/FAC);
 const plain = c => (Math.abs(c||0)/FAC).toLocaleString("it-IT",{useGrouping:"always",minimumFractionDigits:DIG,maximumFractionDigits:DIG});
+function withCur(c, fn){ const prev = CUR; setCur(c); try { return fn(); } finally { setCur(prev); } }
+const fmtIn = (c, v) => withCur(c, ()=>money(v));
+
+/* ---------- conti in euro per i gruppi in un'altra valuta ----------
+   Le spese restano nella valuta del gruppo (55.000 ₩); ognuna porta anche quanto è costata in euro a chi ha pagato
+   (e.eur, centesimi) e da dove viene il cambio (e.fx.src). Saldi e pagamenti di chiusura sono in euro. */
+const SETTLE = "EUR";
+const settlesApart = g => curOf(g) !== SETTLE;
+const CARDS = [["mc","Mastercard"],["visa","Visa"],["other","Altra carta (Amex, Revolut…)"]];
+const FX_SRC = { mc:"cambio Mastercard", visa:"cambio Visa", ecb:"cambio BCE", bank:"addebito della banca" };
+const memberOf = (g, mid) => g.members.find(m=>m.id===mid) || {};
+const cardOf = (g, mid) => memberOf(g, mid).card || "";
+const feeOf = (g, mid) => { const f = Number(memberOf(g, mid).fee); return f>0 && f<10 ? f : 0; };
+const FXC = {};
+// Euro per 1 unità di `from` al giorno `date`, dal circuito della carta (funzione Supabase pari-fx) o, se non risponde, dalla BCE
+async function fxRate(src, from, date){
+  const d = date && date <= today() ? date : today(), key = `${src}|${from}|${d}`;
+  if (FXC[key]) return FXC[key];
+  const get = async (url, opt) => { const r = await fetch(url, { ...opt, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }); if (!r.ok) throw new Error("http "+r.status); return r.json(); };
+  let out = null;
+  if ((src==="mc" || src==="visa") && SUPABASE_URL){
+    try { const j = await get(`${SUPABASE_URL}/functions/v1/pari-fx?src=${src}&from=${from}&to=${SETTLE}&date=${d}`, { headers:{ apikey:SUPABASE_KEY } });
+      if (j && j.rate > 0) out = { rate:+j.rate, src:j.src||src, date:j.date||d }; } catch(e){}
+  }
+  if (!out){
+    const j = await get(`https://api.frankfurter.app/${d}?from=${from}&to=${SETTLE}`);
+    if (!(j && j.rates && j.rates[SETTLE] > 0)) throw new Error("no_rate");
+    out = { rate:+j.rates[SETTLE], src:"ecb", date:j.date||d };
+  }
+  return FXC[key] = out;
+}
+// Stima in euro di una spesa con la carta di chi ha pagato (più l'eventuale commissione della sua banca)
+async function eurEstimate(g, amount, payer, date){
+  const card = cardOf(g, payer), cur = curOf(g);
+  const fx = await fxRate(card==="mc"||card==="visa" ? card : "ecb", cur, date);
+  const fee = feeOf(g, payer);
+  const rate = fx.rate * (1 + fee/100);
+  return { eur: Math.round(amount / 10**curDigits(cur) * rate * 100), fx: { src:fx.src, rate:+rate.toPrecision(8), date:fx.date, ...(fee?{fee}:{}) } };
+}
+// Prima di salvare una spesa nuova o cambiata: aggiunge gli euro, tranne quando li ha scritti chi ha pagato
+async function withEur(g, e, prev){
+  if (!settlesApart(g) || e.kind==="settle") return e;
+  if (e.fx && e.fx.src==="bank" && e.eur>0) return e;
+  if (prev && prev.eur>0 && prev.amount===e.amount && prev.payer===e.payer && prev.date===e.date) return e;
+  try { return { ...e, ...(await eurEstimate(g, e.amount, e.payer, e.date)) }; }
+  catch(err){ const { eur, fx, ...rest } = e; return rest; }
+}
+// Euro di una spesa; per quelle senza (rete assente al salvataggio) il cambio medio delle altre o quello BCE di oggi
+function eurOf(g, e){
+  if ((e.cur||curOf(g))===SETTLE) return e.amount;
+  if (e.eur > 0) return e.eur;
+  const r = S.fxAvg;
+  return r ? Math.round(e.amount / 10**curDigits(curOf(g)) * r * 100) : null;
+}
+function fxAvgOf(g, exps){
+  let a=0, b=0; for (const e of exps) if (e.kind!=="settle" && e.eur>0){ a+=e.eur; b+=e.amount; }
+  if (b) return a/100 / (b/10**curDigits(curOf(g)));
+  const k = `ecb|${curOf(g)}|${today()}`;
+  if (FXC[k]) return FXC[k].rate;
+  if (!S.fxLoading){ S.fxLoading = true; fxRate("ecb", curOf(g), today()).then(()=>{ S.fxLoading=false; render(); }).catch(()=>{ S.fxLoading=false; }); }
+  return null;
+}
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-3);
 const today = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
 const MONTHS = ["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"];
@@ -481,12 +544,19 @@ function sharesOf(e, members){
 }
 function balancesOf(g, exps){
   const b = {}; g.members.forEach(m=>b[m.id]=0);
+  const apart = settlesApart(g);
+  if (apart) S.fxAvg = fxAvgOf(g, exps);
   for (const e of exps){
-    b[e.payer] = (b[e.payer]||0) + e.amount;
-    const s = sharesOf(e, g.members);
-    for (const k in s) b[k] = (b[k]||0) - s[k];
+    let amt = e.amount, s = sharesOf(e, g.members), k = 1;
+    // Gruppo in un'altra valuta: la spesa conta per i suoi euro, divisi con le stesse proporzioni
+    if (apart && (e.cur||curOf(g))!==SETTLE){
+      amt = eurOf(g, e); if (amt==null) continue;
+      k = amt / e.amount; s = allocate(amt, Object.entries(s));
+    }
+    b[e.payer] = (b[e.payer]||0) + amt;
+    for (const m in s) b[m] = (b[m]||0) - s[m];
     // Quote ricevute: valgono come un pagamento da quel membro a chi ha pagato la spesa
-    for (const k in (e.got||{})){ const a = Math.round(Number(e.got[k] && e.got[k].a)) || 0; if (a>0 && k!==e.payer){ b[k] = (b[k]||0) + a; b[e.payer] -= a; } }
+    for (const m in (e.got||{})){ const a = Math.round((Math.round(Number(e.got[m] && e.got[m].a)) || 0) * k); if (a>0 && m!==e.payer){ b[m] = (b[m]||0) + a; b[e.payer] -= a; } }
   }
   return b;
 }
@@ -852,8 +922,10 @@ function renderGroup(g){
   } else {
     const v = bal[me]||0;
     const lbl = v>0 ? "Ti devono" : v<0 ? "Devi dare" : "Sei in pari";
-    meCard = `<div class="me"><div><div class="eyebrow">${avatar(g,me,"mini")} ${esc(memberName(g,me))} · ${lbl}</div><div class="big ${v>0?"pos":v<0?"neg":""}">${money(Math.abs(v))}</div></div>
-      <div class="hint">${nextPayer ? (nextPayer[0]===me ? `La prossima spesa <b>tocca a te</b>` : `La prossima spesa tocca a <b>${esc(memberName(g,nextPayer[0]))}</b>`) : "Nessuno è in debito"}<br><button class="linkbtn" data-act="changeMe">Non sei ${esc(memberName(g,me))}? Cambia</button>${store.canWrite?`<br><button class="linkbtn" data-act="payMe">${payOf(g,me)?"I tuoi metodi di pagamento":"Come vuoi essere pagato?"}</button>`:""}</div></div>`;
+    const apart = settlesApart(g), card = CARDS.find(c=>c[0]===cardOf(g,me));
+    const cardLink = apart && store.canWrite ? `<br><button class="linkbtn" data-act="cardMe">${card ? `La tua carta: ${esc(card[1].replace(/ \(.*/,""))}` : "Con che carta paghi?"}</button>` : "";
+    meCard = withCur(apart ? SETTLE : CUR, ()=>`<div class="me"><div><div class="eyebrow">${avatar(g,me,"mini")} ${esc(memberName(g,me))} · ${lbl}</div><div class="big ${v>0?"pos":v<0?"neg":""}">${money(Math.abs(v))}</div></div>
+      <div class="hint">${nextPayer ? (nextPayer[0]===me ? `La prossima spesa <b>tocca a te</b>` : `La prossima spesa tocca a <b>${esc(memberName(g,nextPayer[0]))}</b>`) : "Nessuno è in debito"}<br><button class="linkbtn" data-act="changeMe">Non sei ${esc(memberName(g,me))}? Cambia</button>${store.canWrite?`<br><button class="linkbtn" data-act="payMe">${payOf(g,me)?"I tuoi metodi di pagamento":"Come vuoi essere pagato?"}</button>`:""}${cardLink}</div></div>`);
   }
 
   const quick = store.canWrite && me ? `<form class="quick" id="quickForm" autocomplete="off">
@@ -872,7 +944,7 @@ function renderGroup(g){
     <div class="panels">
       <div class="panel" data-hidden="${S.tab!=="spese"}">${renderLedger(g, exps, me)}</div>
       <div class="side">
-        <div class="panel" data-hidden="${S.tab!=="saldi"}">${renderBalances(g, bal, plan)}</div>
+        <div class="panel" data-hidden="${S.tab!=="saldi"}">${withCur(settlesApart(g) ? SETTLE : CUR, ()=>renderBalances(g, bal, plan))}</div>
         <div class="panel" data-hidden="${S.tab!=="stat"}">${renderStats(g, real, total)}</div>
       </div>
     </div>
@@ -911,7 +983,7 @@ function renderLedger(g, exps, me){
       const to = Object.keys(e.parts||{})[0];
       html += swipeWrap(g, e, `<button class="exp settle" data-act="editExp" data-id="${esc(e.id)}"><div class="day"><b>${day}</b><span>${mon}</span></div>
         <div class="what"><div class="t">${esc(memberName(g,e.payer))} ha dato a ${esc(memberName(g,to))}</div><div class="s">Pagamento registrato</div></div>
-        <div class="amt"><div class="a">${money(e.amount)}</div></div></button>`);
+        <div class="amt"><div class="a">${fmtIn(e.cur||curOf(g), e.amount)}</div></div></button>`);
       continue;
     }
     const sh = sharesOf(e, g.members);
@@ -931,10 +1003,12 @@ function renderLedger(g, exps, me){
       else mine = `<div class="m zero">non ti riguarda</div>`;
     }
     const c = catOf(e.cat);
+    // Euro della spesa sotto l'importo: esatti se scritti dall'addebito, altrimenti stimati (≈)
+    const eurL = !settlesApart(g) ? "" : e.eur>0 ? `<div class="m zero" title="${esc(e.fx ? FX_SRC[e.fx.src]||"" : "")}">${e.fx && e.fx.src==="bank" ? "" : "≈ "}${fmtIn(SETTLE, e.eur)}</div>` : `<div class="m zero">euro da calcolare</div>`;
     const modeL = e.mode==="equal" ? (n===g.members.length?"tutti":`${n} su ${g.members.length}`) : e.mode==="exact" ? "importi esatti" : e.mode==="percent" ? "a percentuale" : "a quote";
     html += swipeWrap(g, e, `<button class="exp" data-act="editExp" data-id="${esc(e.id)}"><div class="day"><b>${day}</b><span>${mon}</span></div>
       <div class="what"><div class="t">${esc(e.title)}</div><div class="s"><i class="dot" style="background:${c.c}"></i>${esc(memberName(g,e.payer))} ha pagato · ${modeL}${e.addedBy && e.addedBy!==e.payer ? ` · inserita da ${esc(memberName(g,e.addedBy))}` : ""}</div>${progress}</div>
-      <div class="amt"><div class="a">${money(e.amount)}</div>${mine}</div></button>`);
+      <div class="amt"><div class="a">${money(e.amount)}</div>${eurL}${mine}</div></button>`);
   }
   return html + `</div>`;
 }
@@ -956,7 +1030,8 @@ function renderBalances(g, bal, plan){
         ${store.canWrite?`<div class="act"><button class="btn small" data-act="settle" data-i="${i}">Segna come pagato</button></div>`:""}</div>`).join("")}
       <div class="foot"><span class="muted" style="font-size:12.5px">${naive>plan.length?`Semplificato: ${plan.length} invece di ${naive}`:"Il percorso più corto"}</span><button class="btn ghost small" data-act="copy">Copia riepilogo</button></div></div>`
     : `<div class="receipt"><div class="head"><h2>Per chiudere i conti</h2></div><div class="square">Siete in pari. Nessun pagamento da fare.</div></div>`;
-  return `<div class="card"><h2>Saldi <span class="muted" style="font-size:12.5px;font-family:var(--f-body);font-weight:500">a sinistra chi deve, a destra chi riceve</span></h2><div class="bal">${rows}</div></div>${receipt}`;
+  const fxNote = settlesApart(g) ? `<p class="muted" style="margin:0 0 10px;font-size:12.5px">In euro: ogni spesa in ${esc(curName(curOf(g)))} conta per quanto è costata a chi l'ha pagata, al cambio della sua carta.</p>` : "";
+  return `<div class="card"><h2>Saldi <span class="muted" style="font-size:12.5px;font-family:var(--f-body);font-weight:500">a sinistra chi deve, a destra chi riceve</span></h2>${fxNote}<div class="bal">${rows}</div></div>${receipt}`;
 }
 
 function renderStats(g, real, total){
@@ -1025,14 +1100,17 @@ function expenseSheet(g, existing, prefill){
     else { g.members.forEach(m=>W.shares[m.id]= e.parts[m.id]?String(e.parts[m.id]).replace(".",","):"0"); }
   }
   let mode = e.mode, confirmDel = false;
+  const apart = settlesApart(g) && e.kind!=="settle";
   const settleTo = isSettle ? Object.keys(e.parts)[0] : null;
 
   const html = `<div class="sh"><h2>${isSettle?"Pagamento":!editable?"Spesa":existing?"Modifica spesa":"Nuova spesa"}</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
-    ${isSettle ? `<p class="muted" style="margin:0">${esc(memberName(g,e.payer))} ha dato <span class="num">${money(e.amount)}</span> a ${esc(memberName(g,settleTo))} il ${esc(e.date)}.</p>` : `
+    ${isSettle ? `<p class="muted" style="margin:0">${esc(memberName(g,e.payer))} ha dato <span class="num">${fmtIn(e.cur||curOf(g), e.amount)}</span> a ${esc(memberName(g,settleTo))} il ${esc(e.date)}.</p>` : `
     ${existing ? `<div class="rcv" id="f-rcv"></div>` : ""}
     <div class="field"><label for="f-title">Descrizione</label><input class="inp" id="f-title" value="${esc(e.title)}" placeholder="Es. Cena in trattoria"></div>
     <div class="grid2"><div class="field"><label for="f-amount">Importo</label><input class="inp amount" id="f-amount" inputmode="decimal" value="${e.amount?centsToInput(e.amount):""}" placeholder="${centsToInput(0)}"></div>
       <div class="field"><label for="f-payer">Ha pagato</label><select class="inp" id="f-payer">${g.members.map(m=>`<option value="${esc(m.id)}"${m.id===e.payer?" selected":""}>${esc(m.name)}</option>`).join("")}</select></div></div>
+    ${apart ? `<div class="field"><label for="f-eur">In euro</label><input class="inp amount" id="f-eur" inputmode="decimal" placeholder="—" value="${e.eur>0 ? withCur(SETTLE, ()=>centsToInput(e.eur)) : ""}">
+      <span class="muted" id="f-eurn" style="font-size:12.5px"></span></div>` : ""}
     <div class="grid2"><div class="field"><label for="f-date">Data</label><input class="inp" type="date" id="f-date" value="${esc(e.date)}"></div>
       <div class="field"><label for="f-cat">Categoria</label><select class="inp" id="f-cat">${CATS.map(c=>`<option value="${c.k}"${c.k===e.cat?" selected":""}>${c.l}</option>`).join("")}</select></div></div>
     <div class="field"><span class="flabel">Come dividere</span><div class="seg" id="f-mode">${[["equal","Uguale"],["exact","Importi"],["percent","Percentuali"],["shares","Quote"]].map(([k,l])=>`<button type="button" data-mode="${k}" aria-pressed="${k===mode}">${l}</button>`).join("")}</div></div>
@@ -1095,6 +1173,31 @@ function expenseSheet(g, existing, prefill){
     }
     root.querySelectorAll("#f-mode button").forEach(b=>b.onclick=()=>{ mode=b.dataset.mode; root.querySelectorAll("#f-mode button").forEach(x=>x.setAttribute("aria-pressed", x===b)); drawSplit(); });
     amtEl.addEventListener("input", refresh); $("#f-title",root).addEventListener("input", refresh);
+    // Euro: stima col cambio della carta di chi paga, finché non si scrive l'addebito vero
+    const eurEl = $("#f-eur",root), eurN = $("#f-eurn",root);
+    let manual = !!(e.fx && e.fx.src==="bank"), eurT = 0, eurSeq = 0;
+    const eurNote = fx => { const c = cardOf(g, $("#f-payer",root).value);
+      return `Stima al ${FX_SRC[fx.src]} del ${+fx.date.slice(8,10)} ${MONTHS[+fx.date.slice(5,7)-1]||""}${fx.fee?` più ${String(fx.fee).replace(".",",")}% della banca`:""}${(c==="mc"||c==="visa") && fx.src==="ecb" ? ` (il circuito ${c==="mc"?"Mastercard":"Visa"} non ha risposto)` : ""}${!c ? `. Chi ha pagato non ha indicato la carta` : ""}. Se hai l'addebito della banca, scrivilo qui.`; };
+    function estimate(){
+      if (!eurEl || manual) return;
+      clearTimeout(eurT);
+      const amount = curAmt(); if (!(amount>0)){ eurEl.value=""; eurN.textContent=""; return; }
+      eurT = setTimeout(async ()=>{
+        const seq = ++eurSeq; eurN.textContent = "Calcolo il cambio…";
+        try { const r = await eurEstimate(g, amount, $("#f-payer",root).value, $("#f-date",root).value||today()); if (seq!==eurSeq || manual) return;
+          eurEl.value = withCur(SETTLE, ()=>centsToInput(r.eur)); eurN.textContent = eurNote(r.fx); }
+        catch(err){ if (seq===eurSeq) eurN.textContent = "Cambio non disponibile adesso: lo calcolo al salvataggio, o scrivi l'addebito della banca."; }
+      }, 350);
+    }
+    if (eurEl){
+      if (manual) eurN.textContent = "È l'addebito della banca. Svuota il campo per tornare al cambio della carta.";
+      else if (e.eur>0 && e.fx) eurN.textContent = eurNote(e.fx);
+      else estimate();
+      eurEl.addEventListener("input", ()=>{ manual = !!eurEl.value.trim(); eurSeq++;
+        if (manual) eurN.textContent = "Pari userà questo importo, quello che ti ha addebitato la banca."; else estimate(); });
+      amtEl.addEventListener("input", estimate);
+      $("#f-payer",root).addEventListener("change", estimate); $("#f-date",root).addEventListener("change", estimate);
+    }
     $("#f-title",root).addEventListener("blur", ()=>{ // guess category from title when still "altro"
       const sel=$("#f-cat",root); if (sel.value==="altro"){ const w=$("#f-title",root).value.toLowerCase().split(/\s+/); const c=CATS.find(c=>c.w.some(x=>w.includes(x))); if(c) sel.value=c.k; } });
     drawSplit();
@@ -1102,8 +1205,15 @@ function expenseSheet(g, existing, prefill){
     if (!existing) setTimeout(()=>{ (prefill&&prefill.title ? amtEl : $("#f-title",root)).focus(); }, 30);
     save.onclick = async ()=>{
       const r = compute(); if (!r.ok) return;
-      const out = {...e, title:$("#f-title",root).value.trim(), amount:r.amount, payer:$("#f-payer",root).value, date:$("#f-date",root).value||today(), cat:$("#f-cat",root).value, mode, parts:r.parts};
+      let out = {...e, title:$("#f-title",root).value.trim(), amount:r.amount, payer:$("#f-payer",root).value, date:$("#f-date",root).value||today(), cat:$("#f-cat",root).value, mode, parts:r.parts};
+      if (eurEl && manual){
+        const c = withCur(SETTLE, ()=>parseCents(eurEl.value));
+        if (!(c>0)){ eurN.textContent = "Scrivi l'importo in euro, per esempio 38,80."; eurEl.focus(); return; }
+        out.eur = c; out.fx = { src:"bank", rate:+((c/100) / (r.amount/10**curDigits(curOf(g)))).toPrecision(8), date:out.date };
+      }
       save.disabled = true;
+      if (apart && !manual){ const keep = existing && !(existing.fx && existing.fx.src==="bank") ? existing : null;
+        if (!keep){ delete out.eur; delete out.fx; } out = await withEur(g, out, keep); }
       try { await store.saveExpense(g.id, out); closeSheet(); toast(existing?"Spesa aggiornata":"Spesa aggiunta"); S.quick=""; render(); }
       catch(err){ if (handleWriteError(err)) { closeSheet(); return; } save.disabled=false; status.className="status bad"; status.textContent = err && err.code==="quota_exceeded" ? "Spazio esaurito: elimina qualche spesa vecchia e riprova." : "Salvataggio non riuscito. Riprova."; }
     };
@@ -1291,6 +1401,38 @@ function paySheet(g, mid){
   });
 }
 
+// Carta con cui un membro paga all'estero: decide il cambio delle sue spese in un gruppo in un'altra valuta
+function cardSheet(g, mid){
+  const m = memberOf(g, mid);
+  const html = `<div class="sh"><h2>Con che carta paghi?</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
+    <p class="muted" style="margin:0;font-size:14px">Le spese che paghi tu in ${esc(curName(curOf(g)))} diventano euro al cambio del tuo circuito, nel giorno della spesa. Se in una spesa scrivi l'addebito della banca, vale quello.</p>
+    <div class="field"><span class="flabel">Circuito</span>${CARDS.map(([k,l])=>`<label class="mrow" style="cursor:pointer;gap:10px"><input type="radio" name="card" value="${k}"${m.card===k?" checked":""}><span>${esc(l)}</span></label>`).join("")}
+      <span class="muted" style="font-size:12.5px">Con un'altra carta Pari usa il cambio della BCE.</span></div>
+    <div class="field"><label for="c-fee">Commissione della tua banca sul cambio (%)</label><input class="inp" id="c-fee" inputmode="decimal" placeholder="0" value="${m.fee>0 ? String(m.fee).replace(".",",") : ""}" style="max-width:120px">
+      <span class="muted" style="font-size:12.5px">La trovi nel contratto della carta. Se il calcolatore del circuito ti dà già l'importo addebitato, lascia vuoto.</span></div>
+    <div class="status" id="c-status" hidden></div>
+    <div class="actions"><span></span><div class="row"><button class="btn" data-x>Annulla</button><button class="btn primary" data-save>Salva</button></div></div>`;
+  openSheet(html, root=>{
+    root.querySelectorAll("[data-x]").forEach(b=>b.onclick=closeSheet);
+    const save = root.querySelector("[data-save]"), st = $("#c-status",root);
+    save.onclick = async ()=>{
+      const sel = (root.querySelector('input[name="card"]:checked')||{}).value || "";
+      const raw = $("#c-fee",root).value.trim(), fee = raw ? parseFloat(raw.replace(",",".")) : 0;
+      if (!(fee>=0 && fee<10)){ st.hidden=false; st.className="status bad"; st.textContent="Scrivi una percentuale tra 0 e 9,99."; return; }
+      const members = g.members.map(x=>{ if (x.id!==mid) return x; const { card, fee:f, ...rest } = x; return { ...rest, ...(sel?{card:sel}:{}), ...(fee>0?{fee:Math.round(fee*100)/100}:{}) }; });
+      save.disabled = true;
+      try {
+        await store.saveGroup({ ...g, members });
+        const g2 = { ...g, members };
+        // Ricalcola le tue spese stimate (non quelle con l'addebito scritto a mano)
+        const mine = (S.exps||[]).filter(e=>e.payer===mid && e.kind!=="settle" && !(e.fx && e.fx.src==="bank") && canEditExp(g2, e));
+        let n = 0; for (const e of mine){ try { const x = await withEur(g2, { ...e, eur:undefined, fx:undefined }); if (x.eur>0 && x.eur!==e.eur){ await store.saveExpense(g.id, x); n++; } } catch(err){} }
+        closeSheet(); toast(n ? `Carta salvata, ricalcolate ${n} ${n===1?"spesa":"spese"}` : "Carta salvata"); render();
+      } catch(err){ save.disabled=false; if (!handleWriteError(err)){ st.hidden=false; st.className="status bad"; st.textContent="Salvataggio non riuscito. Riprova."; } }
+    };
+  });
+}
+
 // Con spese già registrate non si passa tra valute con decimali diversi: gli importi salvati cambierebbero valore
 function curOptions(sel, locked){
   const d = curDigits(sel), regions = [...new Set(CURRENCIES.map(c=>c[3]))];
@@ -1359,7 +1501,7 @@ function groupSheet(existing){
     };
     save.onclick = async ()=>{
       const pending = $("#g-new",root).value.trim(); if (pending){ pending.split(",").map(s=>s.trim()).filter(Boolean).forEach(n=>g.members.push({id:uid(),name:n})); }
-      g.name = $("#g-name",root).value.trim(); g.currency = $("#g-cur",root).value; g.members = g.members.map(m=>({id:m.id, name:m.name.trim()})).filter(m=>m.name || involved.has(m.id));
+      g.name = $("#g-name",root).value.trim(); g.currency = $("#g-cur",root).value; g.members = g.members.map(m=>({...m, name:m.name.trim()})).filter(m=>m.name || involved.has(m.id));
       const newPass = !existing && remote ? $("#g-pass",root).value : "";
       if (newPass && (newPass.length<4 || newPass.length>72)){ st.hidden=false; st.className="status bad"; st.textContent="La password deve avere da 4 a 72 caratteri."; return; }
       if (!existing && !adminOf(g.id)) lsSet("pari.adm."+g.id, secureId(32));
@@ -1578,6 +1720,7 @@ document.addEventListener("click", async ev=>{
     catch(err){ t.disabled = false; closeSwipes(); handleWriteError(err, "Non è stato possibile eliminare. Riprova."); }
   }
   else if (act==="payMe" && g){ const me = getMe(g.id); if (me) paySheet(g, me); }
+  else if (act==="cardMe" && g){ const me = getMe(g.id); if (me) cardSheet(g, me); }
   else if (act==="copyVal"){
     const v = t.dataset.v || "";
     try { await navigator.clipboard.writeText(v); toast(`${t.dataset.l || "Testo"} copiato`); }
@@ -1587,14 +1730,15 @@ document.addEventListener("click", async ev=>{
   else if (act==="editExp" && g){ const e = S.exps.find(x=>x.id===t.dataset.id); if (e) expenseSheet(g, e); }
   else if (act==="settle" && g){
     const plan = settlePlan(balancesOf(g,S.exps), g.members), tx = plan[+t.dataset.i]; if (!tx) return;
-    const e = {id:uid(), kind:"settle", title:"Pagamento", amount:tx.amt, payer:tx.from, cat:"altro", date:today(), mode:"exact", parts:{[tx.to]:tx.amt}, createdAt:Date.now(), addedBy:getMe(g.id)};
+    const sc = settlesApart(g) ? SETTLE : curOf(g);
+    const e = {id:uid(), kind:"settle", title:"Pagamento", amount:tx.amt, payer:tx.from, cat:"altro", date:today(), mode:"exact", parts:{[tx.to]:tx.amt}, createdAt:Date.now(), addedBy:getMe(g.id), ...(sc!==curOf(g)?{cur:sc}:{})};
     t.disabled = true;
-    try { await store.saveExpense(g.id, e); toast(`${memberName(g,tx.from)} → ${memberName(g,tx.to)}: ${money(tx.amt)} registrato`, ()=>store.deleteExpense(g.id, e.id)); }
+    try { await store.saveExpense(g.id, e); toast(`${memberName(g,tx.from)} → ${memberName(g,tx.to)}: ${fmtIn(sc, tx.amt)} registrato`, ()=>store.deleteExpense(g.id, e.id)); }
     catch(err){ t.disabled=false; handleWriteError(err, "Non è stato possibile registrare il pagamento."); }
   }
   else if (act==="copy" && g){
     const plan = settlePlan(balancesOf(g,S.exps), g.members);
-    const d = new Date(); const txt = `${g.name} — conti al ${d.getDate()} ${MONTHS[d.getMonth()]}\n` + plan.map(p=>`${memberName(g,p.from)} → ${memberName(g,p.to)}: ${money(p.amt)}`).join("\n");
+    const d = new Date(); const txt = `${g.name} — conti al ${d.getDate()} ${MONTHS[d.getMonth()]}\n` + plan.map(p=>`${memberName(g,p.from)} → ${memberName(g,p.to)}: ${fmtIn(settlesApart(g) ? SETTLE : curOf(g), p.amt)}`).join("\n");
     try { await navigator.clipboard.writeText(txt); toast("Riepilogo copiato, incollalo nella chat del gruppo"); }
     catch(err){ openSheet(`<div class="sh"><h2>Riepilogo</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div><textarea class="inp" id="copyTxt" rows="6" readonly>${esc(txt)}</textarea><p class="muted" style="margin:0;font-size:13px">Seleziona il testo e copialo.</p>`, r=>{ r.querySelector("[data-x]").onclick=closeSheet; const ta=$("#copyTxt",r); ta.focus(); ta.select(); }); }
   }
@@ -1633,7 +1777,7 @@ document.addEventListener("submit", async ev=>{
   if (!p.title || isNaN(p.amount) || p.amount<=0){ expenseSheet(g, null, p); return; }
   const e = {id:uid(), kind:"expense", title:p.title, amount:p.amount, payer:p.payer, cat:p.cat, date:today(), mode:"equal", parts:Object.fromEntries(g.members.map(m=>[m.id,1])), createdAt:Date.now(), addedBy:getMe(g.id)};
   const btn = $("#quickGo"); if (btn) btn.disabled = true;
-  try { await store.saveExpense(g.id, e); S.quick=""; S.focusQuick=true; render(); toast(`${p.title}, ${money(p.amount)} aggiunta`, ()=>store.deleteExpense(g.id, e.id)); }
+  try { await store.saveExpense(g.id, await withEur(g, e)); S.quick=""; S.focusQuick=true; render(); toast(`${p.title}, ${money(p.amount)} aggiunta`, ()=>store.deleteExpense(g.id, e.id)); }
   catch(err){ if (btn) btn.disabled=false; handleWriteError(err, "Non è stato possibile salvare. Riprova."); }
 });
 

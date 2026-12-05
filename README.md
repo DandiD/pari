@@ -22,6 +22,7 @@ supabase/migrations/20261025000000_member_count.sql numero di partecipanti visib
 supabase/migrations/20261126000000_received.sql   quote ricevute nella scheda di ogni spesa
 supabase/migrations/20261126010000_pay.sql        metodi di pagamento preferiti di ogni membro
 supabase/migrations/20261205000000_currency.sql   valuta del gruppo (euro, won, yen…)
+supabase/functions/pari-fx/index.ts         cambio Mastercard/Visa per i gruppi in valuta estera
 supabase/zanego.local.sql                   ricrea "Zanego ott 26" (NON va su GitHub)
 ```
 
@@ -84,6 +85,21 @@ Dentro l'app, il pulsante **Invita** prepara il messaggio con il link giusto.
 Per gli aggiornamenti successivi basta un commit e un push su `main`: Pages si ripubblica da solo.
 
 ---
+
+## Gruppi in valuta estera
+
+Un gruppo in won (o in un'altra valuta diversa dall'euro) registra le spese nella sua valuta, ma saldi e pagamenti di chiusura sono in euro. Ogni spesa porta anche quanto è costata in euro a chi l'ha pagata:
+
+- **Addebito della banca**, se chi ha pagato lo scrive nella spesa: è il valore esatto e vale su tutto.
+- Altrimenti **stima con il cambio del circuito** della carta di chi ha pagato (Mastercard o Visa, più l'eventuale commissione della sua banca), indicato da ognuno con "Con che carta paghi?" nella propria scheda.
+- Se il circuito non risponde, o la carta è un'altra, **cambio BCE** del giorno (api.frankfurter.app, chiamata direttamente dal browser).
+
+Il cambio dei circuiti passa dalla funzione `supabase/functions/pari-fx`. Legge gli stessi dati dei calcolatori pubblici di Mastercard e Visa, che non sono API documentate: può smettere di funzionare senza preavviso, e in quel caso Pari torna al cambio BCE da solo. Per attivarla:
+
+1. Supabase → **Edge Functions** → nuova funzione con l'editor, nome `pari-fx`.
+2. Incolla `supabase/functions/pari-fx/index.ts` e pubblica.
+3. Nelle impostazioni della funzione **disattiva la verifica JWT** (la chiave pubblicabile non è un JWT). Con la CLI: `supabase functions deploy pari-fx --no-verify-jwt`.
+4. Prova: `https://<progetto>.supabase.co/functions/v1/pari-fx?src=mc&from=KRW&to=EUR&date=2026-12-04` deve rispondere `{"rate":…,"src":"mc",…}`. Un 502 vuol dire che il circuito ha rifiutato la richiesta: i log della funzione dicono perché.
 
 ## Da sapere
 
