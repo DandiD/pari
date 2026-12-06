@@ -1072,9 +1072,31 @@ function renderStats(g, real, total){
 }
 
 /* ---------- sheets ---------- */
-function closeSheet(){ $("#sheetRoot").innerHTML = ""; document.removeEventListener("keydown", escClose); }
+// Ogni pannello aperto aggiunge una voce alla cronologia: il gesto o il tasto Indietro lo chiude invece di uscire dall'app.
+// Chiuso dalla X, dallo sfondo o da Esc, la voce viene tolta con history.back(); finché quel back è in corso
+// (navBack) gli URL nuovi si tengono da parte e un pannello aperto nel frattempo riprende la sua voce al popstate.
+let sheetEntry = false, navBack = false, navUrl = "";
+function setUrl(u){ try { history.replaceState(null,"",u); } catch(e){} if (navBack) navUrl = new URL(u, location.href).href; }
+function clearSheet(){ $("#sheetRoot").innerHTML = ""; document.removeEventListener("keydown", escClose); document.querySelectorAll(".pinfo").forEach(x=>x._close ? x._close() : x.remove()); }
+function closeSheet(){
+  clearSheet();
+  if (sheetEntry){ sheetEntry = false; navBack = true; navUrl = location.href; history.back(); }
+}
+window.addEventListener("popstate", ()=>{
+  if (navBack){
+    navBack = false;
+    if (location.href !== navUrl) try { history.replaceState(null,"",navUrl); } catch(e){}
+    if ($("#sheetRoot .sheet") && !sheetEntry){ try { history.pushState({pariSheet:1},"",location.href); sheetEntry = true; } catch(e){} }
+    return;
+  }
+  if (!sheetEntry) return;
+  const info = document.querySelector(".pinfo");
+  if (info){ info._close ? info._close() : info.remove(); try { history.pushState({pariSheet:1},"",location.href); } catch(e){} return; }
+  sheetEntry = false; clearSheet();
+});
 function escClose(e){ if (e.key==="Escape") closeSheet(); }
 function openSheet(html, onMount){
+  if (!sheetEntry && !navBack){ try { history.pushState({pariSheet:1},"",location.href); sheetEntry = true; } catch(e){} }
   $("#sheetRoot").innerHTML = `<div class="scrim" data-scrim><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;
   $("#sheetRoot [data-scrim]").addEventListener("mousedown", e=>{ if (e.target.hasAttribute("data-scrim")) closeSheet(); });
   document.addEventListener("keydown", escClose);
@@ -1340,7 +1362,7 @@ function payInfo(k){
   const close = ()=>{ el.remove(); document.removeEventListener("keydown", onKey, true); };
   const onKey = e=>{ if (e.key==="Escape"){ e.stopPropagation(); close(); } };
   el.addEventListener("mousedown", e=>{ if (e.target===el) close(); });
-  el.querySelector("[data-close]").onclick = close;
+  el.querySelector("[data-close]").onclick = close; el._close = close;
   document.addEventListener("keydown", onKey, true);
   document.body.appendChild(el); el.querySelector("[data-close]").focus();
 }
@@ -1571,7 +1593,7 @@ function routeHash(h){
   return true;
 }
 async function claimAdmin(gid, key){
-  try { history.replaceState(null,"","#"+gid); } catch(e){} // la chiave non resta nella barra né nella cronologia
+  setUrl("#"+gid); // la chiave non resta nella barra né nella cronologia
   try { toast(await store.claimAdmin(gid, key) ? "Ora sei amministratore di questo gruppo" : "Questo link da amministratore non vale più: la chiave è stata cambiata."); }
   catch(e){ toast("Non riesco a controllare il link. Controlla la connessione e riprova."); }
   openGroup(gid);
@@ -1635,7 +1657,7 @@ function toast(msg, undo){
 function openGroup(gid){
   if (S.unsubE){ S.unsubE(); S.unsubE=null; }
   S.gid = gid; S.exps = null; S.tab = "spese"; S.quick="";
-  try { history.replaceState(null,"","#"+gid); } catch(e){}
+  setUrl("#"+gid);
   S.missing = false; S.loadErr = false; S.locked = false;
   S.unsubE = store.watchExpenses(gid, (list, status)=>{
     if (status==="missing"){ S.missing = true; S.exps = []; render(); return; }
@@ -1650,7 +1672,7 @@ function openGroup(gid){
 function goHome(){
   if (S.unsubE){ S.unsubE(); S.unsubE=null; }
   S.gid=null; S.exps=null;
-  try { history.replaceState(null,"",location.pathname+location.search); } catch(e){}
+  setUrl(location.pathname+location.search);
   render(); loadAll();
 }
 // Al primo accesso a un gruppo aperto, chi l'ha creato (ha la chiave da amministratore) viene invitato a mettere la password
