@@ -374,6 +374,7 @@ img{max-width:100%}
 .about ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
 .legal{max-width:1080px;font-size:12px;color:var(--muted);text-align:center;margin:20px auto 0}
 .legal a{color:inherit}
+.legal.ver{margin-top:4px;opacity:.7}
 </style>
 <script src="vendor/supabase.js"></script><!-- @supabase/supabase-js 2.45.4 -->
 <script src="config.js"></script>
@@ -393,6 +394,14 @@ img{max-width:100%}
   </ul>
 </section>
 <p class="legal"><a href="privacy.html">Privacy</a> · niente cookie, niente tracciamento</p>
+<p class="legal ver" id="ver"></p>
+<script>
+// Versione = data di pubblicazione della pagina (Last-Modified di GitHub Pages): si aggiorna da sola a ogni push su main.
+(function(){ const d = new Date(document.lastModified), el = document.getElementById("ver");
+  if (!el || isNaN(d)) return;
+  const f = new Intl.DateTimeFormat("it-IT", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }).format(d);
+  el.textContent = "Versione del " + f.replace(",", " ·"); })();
+</script>
 <div id="sheetRoot"></div>
 <div id="toastRoot"></div>
 
