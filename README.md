@@ -92,7 +92,7 @@ Un gruppo in won (o in un'altra valuta diversa dall'euro) registra le spese nell
 
 - **Addebito della banca**, se chi ha pagato lo scrive nella spesa: è il valore esatto e vale su tutto.
 - Altrimenti **stima con il cambio del circuito** usato per quella spesa ("Pagato con": Mastercard, Visa, altra carta, contanti), più l'eventuale commissione della banca di chi ha pagato. Se non si sceglie, vale la carta abituale indicata da ognuno con "Con che carta paghi?".
-- Per le spese **in contanti**, se il circuito non risponde o se la carta è un'altra: **cambio BCE** del giorno (api.frankfurter.app, chiamata direttamente dal browser).
+- Per le spese **in contanti**, se il circuito non risponde o se la carta è un'altra: **cambio BCE** del giorno (api.frankfurter.dev, chiamata direttamente dal browser).
 
 Il cambio dei circuiti passa dalla funzione `supabase/functions/pari-fx`. Legge gli stessi dati dei calcolatori pubblici di Mastercard e Visa, che non sono API documentate: può smettere di funzionare senza preavviso, e in quel caso Pari torna al cambio BCE da solo. Per attivarla:
 

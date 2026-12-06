@@ -455,9 +455,13 @@ async function fxRate(src, from, date){
       if (j && j.rate > 0) out = { rate:+j.rate, src:j.src||src, date:j.date||d }; } catch(e){}
   }
   if (!out){
-    const j = await get(`https://api.frankfurter.app/${d}?from=${from}&to=${SETTLE}`);
-    if (!(j && j.rates && j.rates[SETTLE] > 0)) throw new Error("no_rate");
-    out = { rate:+j.rates[SETTLE], src:"ecb", date:j.date||d };
+    // BCE via Frankfurter. Per oggi (o una data che a Francoforte non è ancora arrivata) chiede l'ultimo cambio pubblicato.
+    const day = d >= new Date().toISOString().slice(0,10) ? "latest" : d;
+    for (const url of [`https://api.frankfurter.dev/v1/${day}?base=${from}&symbols=${SETTLE}`,
+                       `https://api.frankfurter.app/${day}?from=${from}&to=${SETTLE}`]){
+      try { const j = await get(url); if (j && j.rates && j.rates[SETTLE] > 0){ out = { rate:+j.rates[SETTLE], src:"ecb", date:j.date||d }; break; } } catch(e){}
+    }
+    if (!out) throw new Error("no_rate");
   }
   return FXC[key] = out;
 }

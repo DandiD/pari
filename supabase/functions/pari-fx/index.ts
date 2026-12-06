@@ -31,7 +31,7 @@ async function getJson(url: string, headers: Record<string, string> = {}) {
 }
 
 async function ecb(from: string, to: string, date: string): Promise<number> {
-  const j = await getJson(`https://api.frankfurter.app/${date}?from=${from}&to=${to}`);
+  const j = await getJson(`https://api.frankfurter.dev/v1/${date}?base=${from}&symbols=${to}`);
   const x = Number(j?.rates?.[to]);
   if (!(x > 0)) throw new Error("ecb");
   return x;
