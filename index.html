@@ -159,6 +159,48 @@ h2{font-size:18px;font-weight:600}
 .linkbtn{border:0;background:none;padding:0;color:var(--accent);font-size:12.5px;font-weight:600;margin-top:4px}
 .linkbtn:hover{text-decoration:underline}
 .av.mini{width:18px;height:18px;font-size:9px;vertical-align:-4px;margin-right:2px}
+.av.img{overflow:hidden;place-items:end center}
+.av.img img{width:118%;height:118%;max-width:none;display:block;margin-bottom:-4%}
+
+/* avatar del profilo: cerchio nella scheda "me", l'avatar entra con un balzo dal basso */
+.me-id{display:flex;align-items:center;gap:14px;min-width:0}
+.pfp{position:relative;flex:none;width:68px;height:68px;padding:0;border:0;background:none;border-radius:50%}
+.pfp .ring{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:var(--avc);
+  box-shadow:inset 0 0 0 3px color-mix(in srgb, var(--avc) 70%, #000 12%);display:grid;place-items:end center}
+.pfp img{position:relative;width:118%;height:118%;max-width:none;display:block;margin-bottom:-6%;transform-origin:50% 100%}
+.pfp .edit{position:absolute;right:-3px;bottom:-3px;width:24px;height:24px;border-radius:50%;background:var(--surface);border:1px solid var(--line);
+  display:grid;place-items:center;color:var(--accent);box-shadow:var(--shadow)}
+.pfp .edit svg{width:12px;height:12px}
+button.pfp:hover .ring{filter:brightness(1.06)}
+.pfp .dust{position:absolute;bottom:2px;width:7px;height:7px;border-radius:50%;background:var(--avc);opacity:0;pointer-events:none}
+.pfp .dust.l{left:6px} .pfp .dust.r{right:6px}
+@media (prefers-reduced-motion:no-preference){
+  .pfp.hop img{animation:av-hop .95s cubic-bezier(.3,.7,.4,1) var(--d,250ms) both, av-hi .7s ease-in-out calc(var(--d,250ms) + .95s) both}
+  .pfp.hop .ring{animation:av-gulp .5s ease-out calc(var(--d,250ms) + .5s) both}
+  .pfp.hop .dust.l{animation:av-dust-l .55s ease-out calc(var(--d,250ms) + .55s) both}
+  .pfp.hop .dust.r{animation:av-dust-r .55s ease-out calc(var(--d,250ms) + .55s) both}
+  .pfp.hop .edit{animation:av-badge .4s cubic-bezier(.3,1.6,.5,1) calc(var(--d,250ms) + 1.1s) both}
+}
+@keyframes av-hop{
+  0%{transform:translateY(100%) scale(.92,1.08)}
+  42%{transform:translateY(-16%) scale(.94,1.08)}
+  58%{transform:translateY(0) scale(1.1,.88)}
+  72%{transform:translateY(-6%) scale(.97,1.04)}
+  86%{transform:translateY(0) scale(1.03,.97)}
+  100%{transform:none}}
+@keyframes av-hi{0%,100%{rotate:0deg} 30%{rotate:-7deg} 65%{rotate:5deg}}
+@keyframes av-gulp{0%{transform:none} 35%{transform:scale(1.07,.95)} 70%{transform:scale(.98,1.02)} 100%{transform:none}}
+@keyframes av-dust-l{0%{opacity:0;transform:none} 1%{opacity:.9} 100%{opacity:0;transform:translate(-14px,-8px) scale(.3)}}
+@keyframes av-dust-r{0%{opacity:0;transform:none} 1%{opacity:.9} 100%{opacity:0;transform:translate(14px,-8px) scale(.3)}}
+@keyframes av-badge{from{transform:scale(0)}to{transform:none}}
+.avgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:10px}
+.avopt{border:0;background:none;padding:4px;border-radius:50%;display:grid;place-items:center}
+.avopt .pfp{pointer-events:none;width:64px;height:64px}
+.avopt[aria-pressed="true"] .pfp .ring{box-shadow:0 0 0 3px var(--surface), 0 0 0 6px var(--accent)}
+.avopt:hover .pfp .ring{filter:brightness(1.08)}
+@media (prefers-reduced-motion:no-preference){
+  .avgrid.fresh .avopt img{animation:av-hop .8s cubic-bezier(.3,.7,.4,1) calc(var(--i) * 45ms) both}
+}
 .steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px}
 .steps b{font-weight:600}
 textarea.inp{resize:vertical;font-size:14px;line-height:1.45}
@@ -388,8 +430,11 @@ img{max-width:100%}
 .gtop .ib.primary{background:var(--accent);color:var(--accent-ink)}
 @media (min-width:900px){ .gtop h1{font-size:30px} }
 .me2{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
-.me2 .meav{border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);font-size:11px;font-weight:600;min-width:44px}
-.me2 .meav .av{width:36px;height:36px;font-size:15px}
+.me2 .meav{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);font-size:11px;font-weight:600;min-width:44px}
+.me2 .meav{gap:4px}
+.me2 .meav .pfp{width:56px;height:56px}
+.me2 .meav .pfp .edit{width:20px;height:20px;right:-4px;bottom:-2px}
+.me2 .mename{border:0;background:none;padding:2px 4px;color:var(--muted);font-size:11px;font-weight:600;min-height:24px}
 .me2 .mid{flex:1;min-width:0}
 .me2 .big{font-family:var(--f-num);font-size:26px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums}
 .me2 .big.pos{color:var(--pos)} .me2 .big.neg{color:var(--neg)}
@@ -478,6 +523,7 @@ details.gmore .gmb{padding:0 14px 14px;display:flex;flex-direction:column;gap:14
 </style>
 <script src="vendor/supabase.js"></script><!-- @supabase/supabase-js 2.45.4 -->
 <script src="config.js"></script>
+<script src="vendor/avataaars.js"></script><!-- Avataaars (DiceBear 9.4.3) -->
 </head>
 <body>
 <div class="app" id="app">
@@ -938,7 +984,43 @@ const S = { groups:null, all:null, gid:null, exps:null, tab:"spese", unsubE:null
 const group = () => (S.groups||[]).find(g=>g.id===S.gid);
 const memberName = (g,id) => (g.members.find(m=>m.id===id)||{name:"Ex membro"}).name;
 const memberIdx = (g,id) => Math.max(0, g.members.findIndex(m=>m.id===id));
-const avatar = (g,id,cls="") => `<span class="av ${cls}" style="background:${AVC[memberIdx(g,id)%AVC.length]}">${esc(initials(memberName(g,id)))}</span>`;
+const avColor = (g,id) => AVC[memberIdx(g,id)%AVC.length];
+// Avatar Avataaars: il membro sceglie un "seed" (m.av) e dallo stesso seed esce sempre lo stesso disegno.
+// Chi non l'ha scelto resta con le iniziali; nella sua scheda vede un avatar ricavato dal suo id, finché non ne sceglie uno.
+const AV_RE = /^[A-Za-z0-9-]{1,40}$/;
+const avUrls = new Map();
+function avUrl(seed){
+  if (!seed || !AV_RE.test(seed) || !window.PariAvatar) return "";
+  let u = avUrls.get(seed);
+  if (!u){
+    try { u = URL.createObjectURL(new Blob([window.PariAvatar.svg(seed)], { type:"image/svg+xml" })); } catch(e){ return ""; }
+    avUrls.set(seed, u);
+  }
+  return u;
+}
+const avDefault = mid => String(mid||"").replace(/[^A-Za-z0-9-]/g,"").slice(0,40) || "pari";
+const avRandom = () => Math.random().toString(36).slice(2,10);
+const avatar = (g,id,cls="") => {
+  const u = avUrl(memberOf(g,id).av);
+  return u ? `<span class="av img ${cls}" style="background:${avColor(g,id)}"><img src="${u}" alt=""></span>`
+           : `<span class="av ${cls}" style="background:${avColor(g,id)}">${esc(initials(memberName(g,id)))}</span>`;
+};
+const EDIT_ICO = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2.5l3 3L5 14H2v-3z"/></svg>`;
+// Cerchio grande dell'avatar. style serve per il balzo (vedi hopStyle).
+function pfp(color, seed, { tag="span", attrs="", edit=false, style="" } = {}){
+  const u = avUrl(seed), hop = style ? " hop" : "";
+  return `<${tag} class="pfp${hop}" style="--avc:${color};${style}" ${attrs}><span class="ring">${u?`<img src="${u}" alt="">`:""}</span>`
+    + `<i class="dust l"></i><i class="dust r"></i>${edit?`<span class="edit">${EDIT_ICO}</span>`:""}</${tag}>`;
+}
+// Il balzo parte al primo disegno della scheda. La pagina si ridisegna spesso (dati, realtime): con un ritardo
+// negativo l'animazione riprende dal punto giusto invece di ricominciare, e finita non si ripete.
+const HOP = { key:null, t0:0 };
+function hopStyle(key){
+  const now = performance.now();
+  if (HOP.key!==key){ HOP.key = key; HOP.t0 = now; }
+  const el = now - HOP.t0;
+  return el > 2400 ? "" : `--d:${Math.round(250 - el)}ms`;
+}
 function claimsOf(){ return []; }
 function getMe(gid){
   const g = (S.groups||[]).find(x=>x.id===gid);
@@ -1066,8 +1148,11 @@ function renderGroup(g){
     const v = bal[me]||0;
     const lbl = v>0 ? "Ti devono" : v<0 ? "Devi dare" : "Sei in pari";
     const apart = settlesApart(g);
+    const seed = memberOf(g,me).av || avDefault(me);
+    const face = pfp(avColor(g,me), seed, { style:hopStyle(g.id+"|"+me+"|"+seed), edit:store.canWrite,
+      ...(store.canWrite ? { tag:"button", attrs:`type="button" data-act="avMe" aria-label="Scegli il tuo avatar"` } : {}) });
     meCard = withCur(apart ? SETTLE : CUR, ()=>`<div class="me2">
-      <button class="meav" data-act="changeMe" aria-label="Sei ${esc(memberName(g,me))}. Cambia persona">${avatar(g,me)}<span>${esc(memberName(g,me).split(/\s+/)[0])} ▾</span></button>
+      <div class="meav">${face}<button class="mename" data-act="changeMe" aria-label="Sei ${esc(memberName(g,me))}. Cambia persona">${esc(memberName(g,me).split(/\s+/)[0])} ▾</button></div>
       <div class="mid"><div class="eyebrow">${lbl}</div><div class="big ${v>0?"pos":v<0?"neg":""}">${money(Math.abs(v))}</div>
         <div class="nx">${nextPayer ? (nextPayer[0]===me ? `La prossima spesa <b>tocca a te</b>` : `La prossima spesa tocca a <b>${esc(memberName(g,nextPayer[0]))}</b>`) : "Nessuno è in debito"}</div>
         ${store.canWrite ? `<div class="melinks"><button class="linkbtn" data-act="payMe">${payOf(g,me) ? "I tuoi metodi di pagamento" : "Come vuoi essere pagato?"}</button>${apart ? `<button class="linkbtn" data-act="cardMe">${(c=>c ? `La tua carta: ${esc(c[1].replace(/ \(.*/,""))}` : "Con che carta paghi?")(CARDS.find(c=>c[0]===cardOf(g,me)))}</button>` : ""}</div>` : ""}</div>
@@ -1679,6 +1764,38 @@ function paySheet(g, mid){
   });
 }
 
+// Scelta dell'avatar: il primo è quello attuale, gli altri a caso; "Altri" ne pesca di nuovi
+function avatarSheet(g, mid){
+  const color = avColor(g, mid), cur = memberOf(g, mid).av || avDefault(mid);
+  let picked = cur;
+  const deal = () => [cur, ...Array.from({length:11}, avRandom)];
+  const html = `<div class="sh"><h2>Il tuo avatar</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
+    <p class="muted" style="margin:0;font-size:13.5px">Lo vedono tutti nel gruppo, accanto al tuo nome.</p>
+    <div class="avgrid" id="av-grid"></div>
+    <div class="actions"><button class="btn" data-more>Altri avatar</button><div class="row"><button class="btn" data-x>Annulla</button><button class="btn primary" data-save>Salva</button></div></div>`;
+  openSheet(html, root=>{
+    const grid = $("#av-grid", root), save = root.querySelector("[data-save]");
+    const draw = seeds => {
+      if (!seeds.includes(picked)) picked = seeds[0];
+      grid.classList.remove("fresh"); void grid.offsetWidth;
+      grid.innerHTML = seeds.map((sd,i)=>`<button type="button" class="avopt" style="--i:${i}" data-seed="${esc(sd)}" aria-pressed="${sd===picked}" aria-label="Avatar ${i+1}">${pfp(color, sd)}</button>`).join("");
+      grid.classList.add("fresh");
+    };
+    draw(deal());
+    grid.onclick = ev => { const b = ev.target.closest("[data-seed]"); if (!b) return; picked = b.dataset.seed;
+      grid.querySelectorAll("[data-seed]").forEach(x=>x.setAttribute("aria-pressed", String(x===b))); };
+    root.querySelector("[data-more]").onclick = () => { const keep = picked; draw([keep, ...Array.from({length:11}, avRandom)]); };
+    root.querySelectorAll("[data-x]").forEach(b=>b.onclick=closeSheet);
+    save.onclick = async ()=>{
+      if (picked===memberOf(g, mid).av){ closeSheet(); return; }
+      const members = g.members.map(x=>x.id===mid ? { ...x, av:picked } : x);
+      save.disabled = true;
+      try { await store.saveGroup({ ...g, members }); closeSheet(); toast("Avatar aggiornato"); render(); }
+      catch(err){ save.disabled = false; handleWriteError(err, "Salvataggio non riuscito. Riprova."); }
+    };
+  });
+}
+
 // Carta con cui un membro paga all'estero: decide il cambio delle sue spese in un gruppo in un'altra valuta
 function cardSheet(g, mid){
   const m = memberOf(g, mid);
@@ -2018,6 +2135,7 @@ document.addEventListener("click", async ev=>{
   }
   else if (act==="payMe" && g){ const me = getMe(g.id); if (me) paySheet(g, me); }
   else if (act==="cardMe" && g){ const me = getMe(g.id); if (me) cardSheet(g, me); }
+  else if (act==="avMe" && g){ const me = getMe(g.id); if (me) avatarSheet(g, me); }
   else if (act==="copyVal"){
     const v = t.dataset.v || "";
     try { await navigator.clipboard.writeText(v); toast(`${t.dataset.l || "Testo"} copiato`); }

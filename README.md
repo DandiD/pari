@@ -9,7 +9,7 @@ Dividi le spese con gli amici. Niente account, niente limiti di spese al giorno.
 index.html                                  l'app
 config.js                                   URL e publishable key di Supabase
 privacy.html                                informativa privacy (linkata in fondo all'app)
-fonts/, vendor/                             font e supabase-js serviti dal sito, senza CDN esterni
+fonts/, vendor/                             font, supabase-js e avatar Avataaars (DiceBear) serviti dal sito, senza CDN esterni
 img/, manifest.webmanifest                   logo (pari-logo.png), icone dell'app e anteprima per la condivisione (og.png)
 sw.js                                       service worker: app installabile e apribile anche offline
 sitemap.xml, llms.txt                       per Google e per le AI
