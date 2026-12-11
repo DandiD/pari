@@ -395,6 +395,8 @@ img{max-width:100%}
 .me2 .big.pos{color:var(--pos)} .me2 .big.neg{color:var(--neg)}
 .me2 .nx{font-size:12.5px;color:var(--muted);margin-top:2px}
 .me2 .nx b{color:var(--ink);font-weight:600}
+.me2 .melinks{display:flex;flex-wrap:wrap;gap:0 14px;margin-top:2px}
+.me2 .melinks .linkbtn{font-size:13px;min-height:32px;margin:0}
 .me2 .go{min-height:44px;padding:0 14px;border-radius:999px;background:var(--accent-soft);color:var(--accent);border:0;font-weight:600;font-size:13.5px;display:flex;align-items:center;gap:4px;flex:none}
 @media (min-width:900px){ .me2 .go{display:none} }
 .viewonly{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:8px 8px 8px 14px}
@@ -1067,7 +1069,8 @@ function renderGroup(g){
     meCard = withCur(apart ? SETTLE : CUR, ()=>`<div class="me2">
       <button class="meav" data-act="changeMe" aria-label="Sei ${esc(memberName(g,me))}. Cambia persona">${avatar(g,me)}<span>${esc(memberName(g,me).split(/\s+/)[0])} ▾</span></button>
       <div class="mid"><div class="eyebrow">${lbl}</div><div class="big ${v>0?"pos":v<0?"neg":""}">${money(Math.abs(v))}</div>
-        <div class="nx">${nextPayer ? (nextPayer[0]===me ? `La prossima spesa <b>tocca a te</b>` : `La prossima spesa tocca a <b>${esc(memberName(g,nextPayer[0]))}</b>`) : "Nessuno è in debito"}</div></div>
+        <div class="nx">${nextPayer ? (nextPayer[0]===me ? `La prossima spesa <b>tocca a te</b>` : `La prossima spesa tocca a <b>${esc(memberName(g,nextPayer[0]))}</b>`) : "Nessuno è in debito"}</div>
+        ${store.canWrite ? `<div class="melinks"><button class="linkbtn" data-act="payMe">${payOf(g,me) ? "I tuoi metodi di pagamento" : "Come vuoi essere pagato?"}</button>${apart ? `<button class="linkbtn" data-act="cardMe">${(c=>c ? `La tua carta: ${esc(c[1].replace(/ \(.*/,""))}` : "Con che carta paghi?")(CARDS.find(c=>c[0]===cardOf(g,me)))}</button>` : ""}</div>` : ""}</div>
       <button class="go" data-act="tab" data-id="saldi">Saldi<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>`);
   }
 
