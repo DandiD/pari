@@ -46,7 +46,7 @@
     "Divisione in parti uguali, per importi, percentuali o quote",
     "Calcolo dei saldi e del numero minimo di pagamenti",
     "Quote ricevute segnate spesa per spesa",
-    "Metodi di pagamento preferiti: Satispay, PayPal e bonifico",
+    "Metodi di pagamento preferiti: Satispay, PayPal, Revolut e bonifico",
     "Aggiornamenti in tempo reale",
     "Nessun cookie né tracciamento"
   ],
@@ -298,7 +298,7 @@ textarea.inp{resize:vertical;font-size:14px;line-height:1.45}
 .pm{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 8px 8px 12px;min-height:56px}
 .pm + .pm{border-top:1px solid var(--line)}
 .pm .ic{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-weight:700;font-size:13px}
-.ic.sat{background:var(--neg-soft);color:var(--neg)} .ic.pp{background:var(--accent-soft);color:var(--accent)} .ic.bon{background:var(--pos-soft);color:var(--pos)}
+.ic.sat{background:var(--neg-soft);color:var(--neg)} .ic.pp{background:var(--accent-soft);color:var(--accent)} .ic.bon{background:var(--pos-soft);color:var(--pos)} .ic.rev{background:var(--sunken);color:var(--ink)}
 .paysheet .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-weight:700;flex:none}
 .pm .tt{display:flex;flex-direction:column;min-width:0;font-weight:600;font-size:14px}
 .pm .tt small{font-weight:400;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
@@ -1303,7 +1303,7 @@ function renderBalances(g, bal, plan){
   // Come ti pagano gli altri (e con che carta paghi tu, nei gruppi in valuta estera): stava nella scheda del saldo, ora qui
   const apart = settlesApart(g), card = me && CARDS.find(c=>c[0]===cardOf(g,me)), myPay = me && payOf(g, me);
   const myCard = me && store.canWrite ? `<div class="card" style="gap:6px"><h2 style="font-size:16px">Come ti pagano</h2>
-      <p class="muted" style="margin:0;font-size:13.5px">${myPay ? esc(payNames(myPay)) : "Aggiungi Satispay, PayPal o IBAN: chi ti deve dei soldi trova qui il pulsante con l'importo già scritto."}</p>
+      <p class="muted" style="margin:0;font-size:13.5px">${myPay ? esc(payNames(myPay)) : "Aggiungi Satispay, PayPal, Revolut o IBAN: chi ti deve dei soldi trova qui il pulsante per pagarti."}</p>
       <div class="row" style="gap:14px"><button class="linkbtn" data-act="payMe" style="font-size:14px;min-height:36px">${myPay ? "Cambia i tuoi metodi" : "Aggiungi i tuoi metodi"}</button>${apart ? `<button class="linkbtn" data-act="cardMe" style="font-size:14px;min-height:36px">${card ? `La tua carta: ${esc(card[1].replace(/ \(.*/,""))}` : "Con che carta paghi?"}</button>` : ""}</div></div>` : "";
   const fxNote = apart ? `<p class="muted" style="margin:0 0 10px;font-size:12.5px">In euro: ogni spesa in ${esc(curName(curOf(g)))} conta per quanto è costata a chi l'ha pagata: al cambio del circuito con cui ha pagato, o BCE per contanti e altre carte.</p>` : "";
   return `${receipt}${myCard}<div class="card"><h2>Saldi <span class="muted" style="font-size:12.5px;font-family:var(--f-body);font-weight:500">a sinistra chi deve, a destra chi riceve</span></h2>${fxNote}<div class="bal">${rows}</div></div>`;
@@ -1328,6 +1328,7 @@ function recapText(g, wa){
       withCur(sc, ()=>{
         if (p.pp) lines.push(`  PayPal: https://paypal.me/${encodeURIComponent(p.pp)}/${(t.amt/FAC).toFixed(DIG)}${CUR==="EUR"?"":CUR}`);
         if (p.sat && CUR==="EUR") lines.push(`  Satispay: ${satPayUrl(p.sat, t.amt)}`);
+        if (p.rev) lines.push(`  Revolut: ${revUrl(p.rev)}`);
       });
     });
   }
@@ -1652,7 +1653,7 @@ function satPayUrl(link, cents){
 const satHasAmount = (link, cents) => satPayUrl(link, cents) !== link;
 const payRaw = (g, mid) => (g && g.pay && g.pay[mid]) || null;
 const payOf = (g, mid) => { let p = payRaw(g, mid); if (!p) return null; if (isSatPromo(p.sat)) p = {...p, sat:""};
-  return p.sat || p.satTel || p.pp || p.ppEmail || p.iban ? p : null; };
+  return p.sat || p.satTel || p.pp || p.ppEmail || p.rev || p.iban ? p : null; };
 // I metodi di un membro li cambia il dispositivo che li ha scritti, o l'amministratore
 const canEditPay = (g, p) => !p || !p.by || (g.hasAdmin && !!adminOf(g.id)) || authorHashes[g.id]===p.by;
 function ibanValid(raw){
@@ -1666,7 +1667,10 @@ function ibanValid(raw){
 const ibanFmt = s => String(s||"").replace(/\s/g,"").replace(/(.{4})/g,"$1 ").trim();
 const satLinkOf = v => { const m = String(v||"").match(/https:\/\/([A-Za-z0-9-]+\.)*satispay\.com\/[^\s"<>]*/i); return m ? m[0] : ""; };
 const ppNameOf = v => { const t = String(v||"").trim().replace(/^@/,""); const m = t.match(/(?:paypal\.me\/|paypal\.com\/paypalme\/)([A-Za-z0-9]{1,20})/i); return m ? m[1] : (/^[A-Za-z0-9]{1,20}$/.test(t) ? t : ""); };
-const payNames = p => [p.sat||p.satTel?"Satispay":"", p.pp||p.ppEmail?"PayPal":"", p.iban?"Bonifico":""].filter(Boolean).join(" · ");
+// Revolut: nome utente (Revtag) o link revolut.me/nome. Il link non accetta l'importo: chi paga lo scrive nell'app.
+const revNameOf = v => { const t = String(v||"").trim().replace(/^@/,""); const m = t.match(/revolut\.me\/@?([A-Za-z0-9._-]{2,30})/i); return m ? m[1] : (/^[A-Za-z0-9._-]{2,30}$/.test(t) ? t : ""); };
+const revUrl = n => `https://revolut.me/${encodeURIComponent(n)}`;
+const payNames = p => [p.sat||p.satTel?"Satispay":"", p.pp||p.ppEmail?"PayPal":"", p.rev?"Revolut":"", p.iban?"Bonifico":""].filter(Boolean).join(" · ");
 
 // Nei Saldi: come pagare chi riceve. Aperto per i pagamenti che tocca fare a te, solo i nomi per gli altri.
 function payBlock(g, t, me){
@@ -1679,6 +1683,7 @@ function payBlock(g, t, me){
   else if (p.satTel && eur) rows.push(`<div class="pm"><span class="ic sat">S</span><span class="tt">Satispay<small class="mono">${esc(p.satTel)}</small></span><button class="btn small" data-act="copyVal" data-v="${esc(p.satTel)}" data-l="Numero">Copia</button></div>`);
   if (p.pp) rows.push(`<div class="pm"><span class="ic pp">P</span><span class="tt">PayPal<small>importo già scritto</small></span><a class="btn small primary" href="https://paypal.me/${encodeURIComponent(p.pp)}/${(t.amt/FAC).toFixed(DIG)}${eur?"":CUR}" target="_blank" rel="noopener noreferrer">Apri</a></div>`);
   else if (p.ppEmail) rows.push(`<div class="pm"><span class="ic pp">P</span><span class="tt">PayPal<small>${esc(p.ppEmail)}</small></span><button class="btn small" data-act="copyVal" data-v="${esc(p.ppEmail)}" data-l="Email">Copia</button></div>`);
+  if (p.rev) rows.push(`<div class="pm"><span class="ic rev">R</span><span class="tt">Revolut<small>nell'app scrivi ${esc(money(t.amt))}</small></span><a class="btn small primary" href="${esc(revUrl(p.rev))}" target="_blank" rel="noopener noreferrer">Apri</a></div>`);
   if (p.iban) rows.push(`<div class="pm"><span class="ic bon">€</span><span class="tt">Bonifico a ${esc(p.holder||memberName(g,t.to))}<small class="mono">${esc(ibanFmt(p.iban))}</small></span><button class="btn small" data-act="copyVal" data-v="${esc(p.iban)}" data-l="IBAN">Copia</button></div>`);
   return `<div class="paybox"><div class="lrow" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="lead">Come pagare ${to}:</span><button class="btn ghost small" data-act="copyVal" data-v="${amt}" data-l="Importo">Copia ${esc(money(t.amt))}</button></div><div class="pms">${rows.join("")}</div></div>`;
 }
@@ -1690,7 +1695,10 @@ const PAY_INFO = {
     note:"Chi ti paga apre Satispay direttamente su di te, con l'importo già scritto." },
   pp: { t:"Dove trovo il link PayPal.me",
     steps:["Apri l'app PayPal o paypal.com ed entra nel tuo conto.","Vai su Impostazioni, poi Profilo: lì trovi il tuo link paypal.me/…","Copialo e incollalo qui. Basta anche solo il nome dopo paypal.me/."],
-    note:"Se non hai ancora un link, lo crei gratis su paypal.me. Scegli bene il nome: dopo non si può cambiare." }
+    note:"Se non hai ancora un link, lo crei gratis su paypal.me. Scegli bene il nome: dopo non si può cambiare." },
+  rev: { t:"Dove trovo il mio Revolut",
+    steps:["Apri Revolut e tocca la tua foto in alto a sinistra.","Sotto il tuo nome c'è il Revtag, quello che inizia con @.","Scrivilo qui, con o senza @. Va bene anche il link revolut.me/… che trovi in Pagamenti, Link."],
+    note:"Chi ti paga apre Revolut direttamente su di te. L'importo lo scrive lui: Pari gli mostra quanto, con il pulsante per copiarlo." }
 };
 function payInfo(k){
   const i = PAY_INFO[k], el = document.createElement("div");
@@ -1709,12 +1717,12 @@ function payInfo(k){
 function paySheet(g, mid){
   const p = payRaw(g, mid) || {};
   const editable = canEditPay(g, p.by ? p : payOf(g, mid));
-  const on = { sat: !!(p.sat||p.satTel), pp: !!(p.pp||p.ppEmail), bon: !!p.iban };
+  const on = { sat: !!(p.sat||p.satTel), pp: !!(p.pp||p.ppEmail), rev: !!p.rev, bon: !!p.iban };
   let satTel = !p.sat && !!p.satTel, ppMail = !p.pp && !!p.ppEmail;
   const ibtn = k => `<button type="button" class="ibtn" data-info="${k}" aria-label="Come trovo il link?"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg></button>`;
   const meth = (k, ic, title, sub, body) => `<div class="pmeth"><label class="top"><span class="ic ${k}">${ic}</span><span class="tt">${title}<small>${sub}</small></span><input type="checkbox" data-on="${k}" ${on[k]?"checked":""}></label><div class="pbody" data-body="${k}" ${on[k]?"":"hidden"}>${body}</div></div>`;
   const html = `<div class="sh"><h2>Come vuoi essere pagato?</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
-    <p class="muted" style="margin:0;font-size:14px">Chi ti deve dei soldi trova in Saldi un pulsante per pagarti, con l'importo già scritto.</p>
+    <p class="muted" style="margin:0;font-size:14px">Chi ti deve dei soldi trova in Saldi un pulsante per pagarti.</p>
     <div class="paysheet" style="display:flex;flex-direction:column;gap:10px">
     ${meth("sat","S","Satispay","si apre già sulla tua pagina", `
       <div data-sat-link ${satTel?"hidden":""} style="display:flex;flex-direction:column;gap:6px"><div class="lrow"><label for="p-sat">Il tuo link Satispay</label>${ibtn("sat")}</div>
@@ -1730,6 +1738,9 @@ function paySheet(g, mid){
       <div data-pp-mail ${ppMail?"":"hidden"} style="display:flex;flex-direction:column;gap:6px"><label for="p-mail" style="font-size:13px;color:var(--muted)">Email PayPal</label>
         <input class="inp" id="p-mail" type="email" autocapitalize="off" placeholder="nome@esempio.it" value="${esc(p.ppEmail||"")}"><span class="hint" data-h="mail"></span>
         <button type="button" class="alt" data-alt="pplink">Usa il link PayPal.me (si apre con l'importo)</button></div>`)}
+    ${meth("rev","R","Revolut","si apre già sulla tua pagina", `
+      <div style="display:flex;flex-direction:column;gap:6px"><div class="lrow"><label for="p-rev">Il tuo Revtag o link revolut.me</label>${ibtn("rev")}</div>
+        <input class="inp" id="p-rev" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="@nome" value="${p.rev?"@"+esc(p.rev):""}"><span class="hint" data-h="rev"></span></div>`)}
     ${meth("bon","€","Bonifico","con IBAN e intestatario", `
       <div style="display:flex;flex-direction:column;gap:6px"><label for="p-iban" style="font-size:13px;color:var(--muted)">IBAN</label>
         <input class="inp" id="p-iban" autocapitalize="characters" spellcheck="false" placeholder="IT00 X000 0000 0000 0000 0000 000" value="${esc(ibanFmt(p.iban))}" style="font-family:var(--f-num)"><span class="hint" data-h="iban"></span></div>
@@ -1769,6 +1780,7 @@ function paySheet(g, mid){
         if (ppMail){ const v=$("#p-mail",root).value.trim(); if (/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(v)) out.ppEmail=v; else hint("mail","Email non valida."); }
         else { const v=ppNameOf($("#p-pp",root).value); if (v) out.pp=v; else hint("pp","Incolla il link paypal.me/… o solo il nome."); }
       }
+      if (on.rev){ const v=revNameOf($("#p-rev",root).value); if (v) out.rev=v; else hint("rev","Scrivi il tuo Revtag, per esempio @nome, o incolla il link revolut.me/…"); }
       if (on.bon){
         const v=$("#p-iban",root).value.replace(/\s/g,"").toUpperCase(), h=$("#p-holder",root).value.trim();
         if (!ibanValid(v)){ ibanH.textContent = v ? "IBAN non valido: controlla le cifre" : "Scrivi l'IBAN."; ibanH.className="hint bad"; bad.push("iban"); }
