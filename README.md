@@ -22,6 +22,7 @@ supabase/migrations/20261025000000_member_count.sql numero di partecipanti visib
 supabase/migrations/20261126000000_received.sql   quote ricevute nella scheda di ogni spesa
 supabase/migrations/20261126010000_pay.sql        metodi di pagamento preferiti di ogni membro
 supabase/migrations/20261205000000_currency.sql   valuta del gruppo (euro, won, yen…)
+supabase/migrations/20261211000000_avatar.sql     avatar del profilo: ognuno cambia solo il suo
 supabase/functions/pari-fx/index.ts         cambio Mastercard/Visa per i gruppi in valuta estera
 supabase/zanego.local.sql                   ricrea "Zanego ott 26" (NON va su GitHub)
 ```

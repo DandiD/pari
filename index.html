@@ -919,6 +919,17 @@ const store = {
     if (pay) all[mid] = {...pay, at:today()}; else delete all[mid];
     this.memG[gid] = {...g, pay:all}; this.notifyGroups();
   },
+  // Avatar di un membro (seed) o null per toglierlo. Lo cambia solo chi l'ha scelto, o l'amministratore.
+  async setAvatar(gid, mid, seed){
+    if (this.mode==="remote"){
+      await this.rpc("pari_set_avatar", { p_group:gid, p_member:mid, p_seed:seed, p_token:tokenOf(gid), p_author:deviceKey(), p_admin:adminOf(gid) });
+      await this.changed(); return;
+    }
+    const g = this.memG[gid]; if (!g) return;
+    const all = {...(g.avatars||{})};
+    if (seed) all[mid] = { s:seed }; else delete all[mid];
+    this.memG[gid] = {...g, avatars:all}; this.notifyGroups();
+  },
   // Quota ricevuta da un membro per una spesa: amt in centesimi, null per toglierla
   async markReceived(gid, eid, mid, amt){
     if (this.mode==="remote"){ await this.rpc("pari_mark_received", { p_group:gid, p_id:eid, p_member:mid, p_amount:amt, p_token:tokenOf(gid) }); await this.changed(); return; }
@@ -985,7 +996,8 @@ const group = () => (S.groups||[]).find(g=>g.id===S.gid);
 const memberName = (g,id) => (g.members.find(m=>m.id===id)||{name:"Ex membro"}).name;
 const memberIdx = (g,id) => Math.max(0, g.members.findIndex(m=>m.id===id));
 const avColor = (g,id) => AVC[memberIdx(g,id)%AVC.length];
-// Avatar Avataaars: il membro sceglie un "seed" (m.av) e dallo stesso seed esce sempre lo stesso disegno.
+// Avatar Avataaars: il membro sceglie un "seed" e dallo stesso seed esce sempre lo stesso disegno.
+// Gli avatar stanno in g.avatars[id membro] = { s: seed, by: chi l'ha scelto }: ognuno cambia solo il suo.
 // Chi non l'ha scelto resta con le iniziali; nella sua scheda vede un avatar ricavato dal suo id, finché non ne sceglie uno.
 const AV_RE = /^[A-Za-z0-9-]{1,40}$/;
 const avUrls = new Map();
@@ -1000,8 +1012,10 @@ function avUrl(seed){
 }
 const avDefault = mid => String(mid||"").replace(/[^A-Za-z0-9-]/g,"").slice(0,40) || "pari";
 const avRandom = () => Math.random().toString(36).slice(2,10);
+const avOf = (g, mid) => (g && g.avatars && g.avatars[mid]) || null;
+const avSeed = (g, mid) => (avOf(g, mid) || {}).s || "";
 const avatar = (g,id,cls="") => {
-  const u = avUrl(memberOf(g,id).av);
+  const u = avUrl(avSeed(g,id));
   return u ? `<span class="av img ${cls}" style="background:${avColor(g,id)}"><img src="${u}" alt=""></span>`
            : `<span class="av ${cls}" style="background:${avColor(g,id)}">${esc(initials(memberName(g,id)))}</span>`;
 };
@@ -1036,6 +1050,7 @@ function handleWriteError(err, fallback){
   if (/currency_locked/.test(m)){ toast("Il gruppo ha già spese: puoi passare solo a una valuta con gli stessi decimali."); return true; }
   if (/not_admin/.test(m)){ toast("Solo chi ha creato il gruppo può farlo."); return true; }
   if (/not_author/.test(m)){ toast("Solo chi ha inserito la spesa può modificarla o eliminarla."); return true; }
+  if (/invalid_avatar/.test(m)){ toast("Questo avatar non va bene: scegline un altro."); return true; }
   if (/invalid_pay/.test(m)){ toast("Controlla i dati di pagamento: qualcosa non torna."); return true; }
   if (fallback) toast(navigator.onLine===false ? "Sei offline: riprova quando torna la connessione." : fallback);
   return false;
@@ -1148,8 +1163,8 @@ function renderGroup(g){
     const v = bal[me]||0;
     const lbl = v>0 ? "Ti devono" : v<0 ? "Devi dare" : "Sei in pari";
     const apart = settlesApart(g);
-    const seed = memberOf(g,me).av || avDefault(me);
-    const face = pfp(avColor(g,me), seed, { style:hopStyle(g.id+"|"+me+"|"+seed), edit:store.canWrite,
+    const seed = avSeed(g,me) || avDefault(me);
+    const face = pfp(avColor(g,me), seed, { style:hopStyle(g.id+"|"+me+"|"+seed), edit:store.canWrite && canEditPay(g, avOf(g,me)),
       ...(store.canWrite ? { tag:"button", attrs:`type="button" data-act="avMe" aria-label="Scegli il tuo avatar"` } : {}) });
     meCard = withCur(apart ? SETTLE : CUR, ()=>`<div class="me2">
       <div class="meav">${face}<button class="mename" data-act="changeMe" aria-label="Sei ${esc(memberName(g,me))}. Cambia persona">${esc(memberName(g,me).split(/\s+/)[0])} ▾</button></div>
@@ -1766,14 +1781,20 @@ function paySheet(g, mid){
 
 // Scelta dell'avatar: il primo è quello attuale, gli altri a caso; "Altri" ne pesca di nuovi
 function avatarSheet(g, mid){
-  const color = avColor(g, mid), cur = memberOf(g, mid).av || avDefault(mid);
+  const color = avColor(g, mid), cur = avSeed(g, mid) || avDefault(mid);
+  const editable = canEditPay(g, avOf(g, mid));
   let picked = cur;
   const deal = () => [cur, ...Array.from({length:11}, avRandom)];
   const html = `<div class="sh"><h2>Il tuo avatar</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
-    <p class="muted" style="margin:0;font-size:13.5px">Lo vedono tutti nel gruppo, accanto al tuo nome.</p>
+    ${editable ? `<p class="muted" style="margin:0;font-size:13.5px">Lo vedono tutti nel gruppo, accanto al tuo nome. Puoi cambiarlo solo tu, da questo ${IOS||/Android/i.test(navigator.userAgent)?"telefono":"browser"}.</p>
     <div class="avgrid" id="av-grid"></div>
-    <div class="actions"><button class="btn" data-more>Altri avatar</button><div class="row"><button class="btn" data-x>Annulla</button><button class="btn primary" data-save>Salva</button></div></div>`;
+    <div class="actions"><button class="btn" data-more>Altri avatar</button><div class="row"><button class="btn" data-x>Annulla</button><button class="btn primary" data-save>Salva</button></div></div>`
+    : `<div class="avgrid"><span class="avopt">${pfp(color, cur)}</span></div>
+    <p class="status bad" style="margin:0">L'ha scelto un altro dispositivo: si cambia solo da lì, o con il link da amministratore del gruppo.</p>
+    <div class="actions"><span></span><button class="btn" data-x>Chiudi</button></div>`}`;
   openSheet(html, root=>{
+    root.querySelectorAll("[data-x]").forEach(b=>b.onclick=closeSheet);
+    if (!editable) return;
     const grid = $("#av-grid", root), save = root.querySelector("[data-save]");
     const draw = seeds => {
       if (!seeds.includes(picked)) picked = seeds[0];
@@ -1785,13 +1806,14 @@ function avatarSheet(g, mid){
     grid.onclick = ev => { const b = ev.target.closest("[data-seed]"); if (!b) return; picked = b.dataset.seed;
       grid.querySelectorAll("[data-seed]").forEach(x=>x.setAttribute("aria-pressed", String(x===b))); };
     root.querySelector("[data-more]").onclick = () => { const keep = picked; draw([keep, ...Array.from({length:11}, avRandom)]); };
-    root.querySelectorAll("[data-x]").forEach(b=>b.onclick=closeSheet);
     save.onclick = async ()=>{
-      if (picked===memberOf(g, mid).av){ closeSheet(); return; }
-      const members = g.members.map(x=>x.id===mid ? { ...x, av:picked } : x);
+      if (picked===avSeed(g, mid)){ closeSheet(); return; }
       save.disabled = true;
-      try { await store.saveGroup({ ...g, members }); closeSheet(); toast("Avatar aggiornato"); render(); }
-      catch(err){ save.disabled = false; handleWriteError(err, "Salvataggio non riuscito. Riprova."); }
+      try { await store.setAvatar(g.id, mid, picked); closeSheet(); toast("Avatar aggiornato"); render(); }
+      catch(err){ save.disabled = false;
+        if (err && err.code==="PGRST202"){ toast("Per gli avatar va prima aggiornato il database di Pari."); return; }
+        if (/not_author/.test(String(err && (err.message || err.details)))){ toast("Questo avatar l'ha scelto un altro dispositivo: si cambia solo da lì."); return; }
+        handleWriteError(err, "Salvataggio non riuscito. Riprova."); }
     };
   });
 }
