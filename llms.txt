@@ -9,7 +9,7 @@
 - Le spese si dividono in parti uguali, per importi, per percentuali o per quote.
 - Pari calcola i saldi di ciascuno e il numero minimo di pagamenti per chiudere i conti.
 - Chi ha pagato una spesa può segnare chi gli ha già ridato la sua parte.
-- Ognuno può indicare come preferisce essere pagato (Satispay, PayPal, bonifico): chi deve pagare apre Satispay o PayPal con un tocco o copia l'IBAN.
+- Ognuno può indicare come preferisce essere pagato (Satispay, PayPal, Revolut, bonifico): chi deve pagare apre Satispay, PayPal o Revolut con un tocco o copia l'IBAN.
 - Le modifiche si vedono in tempo reale su tutti i dispositivi aperti sullo stesso gruppo.
 - Funziona da browser su telefono e computer; si può aggiungere alla schermata Home.
 

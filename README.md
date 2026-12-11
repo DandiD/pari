@@ -24,6 +24,7 @@ supabase/migrations/20261126010000_pay.sql        metodi di pagamento preferiti 
 supabase/migrations/20261205000000_currency.sql   valuta del gruppo (euro, won, yen…)
 supabase/migrations/20261211000000_avatar.sql     avatar del profilo: ognuno cambia solo il suo
 supabase/migrations/20261211010000_push.sql       iscrizioni alle notifiche push
+supabase/migrations/20261211020000_revolut.sql    Revolut tra i metodi di pagamento
 supabase/functions/pari-fx/index.ts         cambio Mastercard/Visa per i gruppi in valuta estera
 supabase/functions/pari-push/index.ts       notifiche push quando qualcuno aggiunge una spesa
 supabase/zanego.local.sql                   ricrea "Zanego ott 26" (NON va su GitHub)
@@ -159,7 +160,7 @@ Il layout di prima (schede in alto, bottone "+ Spesa" flottante, scheda spesa co
 | `pari_save_expense(p_group, p_id, p_body, p_token, p_author, p_admin)` | crea o aggiorna una spesa: importo in centesimi interi, massimo 3000 spese per gruppo; per modificarla serve la chiave di chi l'ha creata o quella da amministratore; quando la modifica, tiene le quote già segnate come ricevute |
 | `pari_delete_expense(p_group, p_id, p_token, p_author, p_admin)` | elimina una spesa, con le stesse regole della modifica |
 | `pari_mark_received(p_group, p_id, p_member, p_amount, p_token)` | segna la quota di `p_member` come ridata a chi ha pagato la spesa (`p_amount` in centesimi) o la toglie (`p_amount` null); cambia solo `got` nel corpo della spesa. Chi può segnarla (chi ha pagato o l'amministratore) lo decide la pagina |
-| `pari_set_pay(p_group, p_member, p_pay, p_token, p_author, p_admin)` | salva (`p_pay` oggetto con `sat`/`satTel`, `pp`/`ppEmail`, `iban` + `holder`) o toglie (`p_pay` null) i metodi di pagamento di un membro; li cambia solo il dispositivo che li ha scritti o l'amministratore. Si leggono in `pari_get` (`group.pay`), mai in `pari_list` |
+| `pari_set_pay(p_group, p_member, p_pay, p_token, p_author, p_admin)` | salva (`p_pay` oggetto con `sat`/`satTel`, `pp`/`ppEmail`, `rev`, `iban` + `holder`) o toglie (`p_pay` null) i metodi di pagamento di un membro; li cambia solo il dispositivo che li ha scritti o l'amministratore. Si leggono in `pari_get` (`group.pay`), mai in `pari_list` |
 | `pari_claim_admin(p_group, p_admin)` | `{ok: true, token}` se la chiave da amministratore è giusta (token solo per i gruppi privati), altrimenti `{ok: false}` |
 | `pari_push_subscribe(p_group, p_member, p_sub, p_token, p_author)` | iscrive il dispositivo alle notifiche del gruppo per `p_member` (`p_sub` è la `PushSubscription` del browser in JSON); se il dispositivo era già iscritto, cambia solo la persona |
 | `pari_push_unsubscribe(p_group, p_endpoint)` | toglie l'iscrizione del dispositivo dal gruppo (`p_group` null: da tutti i gruppi) |

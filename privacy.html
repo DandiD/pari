@@ -56,7 +56,7 @@ ul{padding-left:20px}
 <ul>
   <li><b>Il gruppo</b>: il nome del gruppo e i nomi dei partecipanti, così come li scrivete. Bastano nomi o soprannomi.</li>
   <li><b>Le spese</b>: descrizione, importo, data, chi ha pagato, come è divisa e quali quote chi ha pagato ha segnato come già ridate.</li>
-  <li><b>I metodi di pagamento</b>, solo se li aggiungi tu, per te: il link Satispay o il numero di telefono, il link PayPal.me o l'email PayPal, l'IBAN e l'intestatario del conto. Servono agli altri del gruppo per pagarti.</li>
+  <li><b>I metodi di pagamento</b>, solo se li aggiungi tu, per te: il link Satispay o il numero di telefono, il link PayPal.me o l'email PayPal, il nome utente Revolut, l'IBAN e l'intestatario del conto. Servono agli altri del gruppo per pagarti.</li>
   <li><b>La password del gruppo</b>, se chi l'ha creato ne ha impostata una: è salvata solo in forma cifrata (bcrypt), nessuno può leggerla.</li>
 </ul>
 <p>Se attivi le notifiche in un gruppo, viene salvato anche l'indirizzo che il tuo browser usa per riceverle (lo fornisce il servizio di notifiche del browser: Google, Apple o Mozilla), legato alla persona che hai scelto in quel gruppo. Gli avvisi passano da quel servizio e contengono il nome del gruppo, la spesa e la tua parte. L'indirizzo si cancella quando disattivi le notifiche, quando elimini il gruppo o quando il browser lo revoca.</p>
@@ -67,7 +67,7 @@ ul{padding-left:20px}
   <li>I dati dei gruppi sono nel database di <b>Supabase</b>, su server in Irlanda (Unione Europea). Supabase agisce come fornitore per conto di Pari.</li>
   <li><b>I gruppi sono visibili a tutti nella home di Pari.</b> In un gruppo senza password chiunque può entrare, leggere e aggiungere spese. In un gruppo con password, chi non la conosce vede solo il nome del gruppo. Se non vuoi che altri vedano nomi e spese, metti una password.</li>
   <li><b>I metodi di pagamento li vede chiunque entri nel gruppo</b>, compreso, nei gruppi senza password, chi lo apre dalla home. Pari lo ricorda quando li inserisci. Non compaiono nell'elenco dei gruppi della home. Li può cambiare solo il dispositivo da cui li hai inseriti, o chi ha il link da amministratore del gruppo, così nessun altro può sostituire il tuo IBAN con il suo.</li>
-  <li><b>Pari non gestisce pagamenti.</b> I tasti "Apri" portano a Satispay o PayPal, e il pagamento avviene lì o con la tua banca, secondo le loro regole sulla privacy. Pari non sa se un pagamento è stato fatto: lo sa solo se qualcuno lo segna nel gruppo.</li>
+  <li><b>Pari non gestisce pagamenti.</b> I tasti "Apri" portano a Satispay, PayPal o Revolut, e il pagamento avviene lì o con la tua banca, secondo le loro regole sulla privacy. Pari non sa se un pagamento è stato fatto: lo sa solo se qualcuno lo segna nel gruppo.</li>
   <li>La pagina è ospitata su <b>GitHub Pages</b> (GitHub, Inc., USA). Come ogni sito, GitHub e Supabase registrano nei loro log tecnici l'indirizzo IP e i dati di base del browser di chi visita, per far funzionare e proteggere il servizio. Il trasferimento verso gli USA avviene con le garanzie previste dal GDPR (Data Privacy Framework UE-USA e clausole contrattuali standard).</li>
   <li>Font e codice della pagina sono serviti dal sito stesso: nessuna richiesta a Google o ad altri servizi esterni.</li>
 </ul>
