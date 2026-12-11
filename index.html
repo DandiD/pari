@@ -120,6 +120,8 @@ h2{font-size:18px;font-weight:600}
 .btn.ghost:hover{color:var(--ink);background:var(--sunken)}
 .btn.danger{color:var(--neg);border-color:var(--neg-soft);background:var(--neg-soft)}
 .btn.small{padding:6px 12px;font-size:13px}
+.btn.wa{background:#1A7F45;border-color:#1A7F45;color:#fff}
+.btn.wa:hover{filter:brightness(1.08)}
 .btn[disabled]{opacity:.45;cursor:not-allowed;filter:none}
 .iconbtn{width:36px;height:36px;padding:0;border-radius:50%}
 
@@ -1049,10 +1051,36 @@ function renderBalances(g, bal, plan){
       ${plan.map((t,i)=>`<div class="tx${t.from===me?" mine":""}"><div class="who2">${avatar(g,t.from)}${t.from===me?"<b>Tu</b>":esc(memberName(g,t.from))}<span class="arrow">→</span>${avatar(g,t.to)}${t.to===me?"<b>Tu</b>":esc(memberName(g,t.to))}</div><span class="num">${money(t.amt)}</span>
         ${payBlock(g, t, me)}
         ${store.canWrite?`<div class="act"><button class="btn small" data-act="settle" data-i="${i}">Segna come pagato</button></div>`:""}</div>`).join("")}
-      <div class="foot"><span class="muted" style="font-size:12.5px">${naive>plan.length?`Semplificato: ${plan.length} invece di ${naive}`:"Il percorso più corto"}</span><button class="btn ghost small" data-act="copy">Copia riepilogo</button></div></div>`
-    : `<div class="receipt"><div class="head"><h2>Per chiudere i conti</h2></div><div class="square">Siete in pari. Nessun pagamento da fare.</div></div>`;
+      <div class="foot"><span class="muted" style="font-size:12.5px">${naive>plan.length?`Semplificato: ${plan.length} invece di ${naive}`:"Il percorso più corto"}</span><span class="row" style="gap:6px"><button class="btn ghost small" data-act="copy">Copia</button><button class="btn small wa" data-act="wa">Manda su WhatsApp</button></span></div></div>`
+    : `<div class="receipt"><div class="head"><h2>Per chiudere i conti</h2></div><div class="square">Siete in pari. Nessun pagamento da fare.</div>${Object.keys(bal).length && S.exps.some(e=>e.kind!=="settle") ? `<div class="foot"><span></span><button class="btn small wa" data-act="wa">Manda su WhatsApp</button></div>` : ""}</div>`;
   const fxNote = settlesApart(g) ? `<p class="muted" style="margin:0 0 10px;font-size:12.5px">In euro: ogni spesa in ${esc(curName(curOf(g)))} conta per quanto è costata a chi l'ha pagata: al cambio del circuito con cui ha pagato, o BCE per contanti e altre carte.</p>` : "";
   return `<div class="card"><h2>Saldi <span class="muted" style="font-size:12.5px;font-family:var(--f-body);font-weight:500">a sinistra chi deve, a destra chi riceve</span></h2>${fxNote}<div class="bal">${rows}</div></div>${receipt}`;
+}
+
+// Recap da mandare nella chat del gruppo: totale, pagamenti per chiudere, link di pagamento e del gruppo.
+// wa=true usa il grassetto di WhatsApp (*testo*). Niente IBAN: resta dentro Pari.
+function recapText(g, wa){
+  const b = t => wa ? `*${t}*` : t;
+  const exps = S.exps || [], real = exps.filter(e=>e.kind!=="settle");
+  const plan = settlePlan(balancesOf(g, exps), g.members);
+  const sc = settlesApart(g) ? SETTLE : curOf(g), d = new Date();
+  const total = real.reduce((a,e)=>a+e.amount,0);
+  const lines = [`${b(g.name)} · conti al ${d.getDate()} ${MONTHS[d.getMonth()]}`,
+    `Spesi ${fmtIn(curOf(g), total)} in ${real.length} ${real.length===1?"spesa":"spese"}`, ""];
+  if (!plan.length) lines.push("Siete in pari, nessun pagamento da fare.");
+  else {
+    lines.push(plan.length===1 ? "Per chiudere i conti basta un pagamento:" : `Per chiudere i conti bastano ${plan.length} pagamenti:`);
+    plan.forEach(t=>{
+      lines.push(`• ${memberName(g,t.from)} → ${memberName(g,t.to)}: ${b(fmtIn(sc, t.amt))}`);
+      const p = payOf(g, t.to); if (!p) return;
+      withCur(sc, ()=>{
+        if (p.pp) lines.push(`  PayPal: https://paypal.me/${encodeURIComponent(p.pp)}/${(t.amt/FAC).toFixed(DIG)}${CUR==="EUR"?"":CUR}`);
+        if (p.sat && CUR==="EUR") lines.push(`  Satispay: ${p.sat}`);
+      });
+    });
+  }
+  lines.push("", `Dettagli e spese su Pari: ${groupLink(g.id)}`);
+  return lines.join("\n");
 }
 
 function renderStats(g, real, total){
@@ -1788,9 +1816,11 @@ document.addEventListener("click", async ev=>{
     try { await store.saveExpense(g.id, e); toast(`${memberName(g,tx.from)} → ${memberName(g,tx.to)}: ${fmtIn(sc, tx.amt)} registrato`, ()=>store.deleteExpense(g.id, e.id)); }
     catch(err){ t.disabled=false; handleWriteError(err, "Non è stato possibile registrare il pagamento."); }
   }
+  else if (act==="wa" && g){
+    window.open("https://wa.me/?text=" + encodeURIComponent(recapText(g, true)), "_blank", "noopener");
+  }
   else if (act==="copy" && g){
-    const plan = settlePlan(balancesOf(g,S.exps), g.members);
-    const d = new Date(); const txt = `${g.name} — conti al ${d.getDate()} ${MONTHS[d.getMonth()]}\n` + plan.map(p=>`${memberName(g,p.from)} → ${memberName(g,p.to)}: ${fmtIn(settlesApart(g) ? SETTLE : curOf(g), p.amt)}`).join("\n");
+    const txt = recapText(g, false);
     try { await navigator.clipboard.writeText(txt); toast("Riepilogo copiato, incollalo nella chat del gruppo"); }
     catch(err){ openSheet(`<div class="sh"><h2>Riepilogo</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div><textarea class="inp" id="copyTxt" rows="6" readonly>${esc(txt)}</textarea><p class="muted" style="margin:0;font-size:13px">Seleziona il testo e copialo.</p>`, r=>{ r.querySelector("[data-x]").onclick=closeSheet; const ta=$("#copyTxt",r); ta.focus(); ta.select(); }); }
   }
