@@ -1696,9 +1696,9 @@ const PAY_INFO = {
   pp: { t:"Dove trovo il link PayPal.me",
     steps:["Apri l'app PayPal o paypal.com ed entra nel tuo conto.","Vai su Impostazioni, poi Profilo: lì trovi il tuo link paypal.me/…","Copialo e incollalo qui. Basta anche solo il nome dopo paypal.me/."],
     note:"Se non hai ancora un link, lo crei gratis su paypal.me. Scegli bene il nome: dopo non si può cambiare." },
-  rev: { t:"Dove trovo il mio Revolut",
-    steps:["Apri Revolut e tocca la tua foto in alto a sinistra.","Sotto il tuo nome c'è il Revtag, quello che inizia con @.","Scrivilo qui, con o senza @. Va bene anche il link revolut.me/… che trovi in Pagamenti, Link."],
-    note:"Chi ti paga apre Revolut direttamente su di te. L'importo lo scrive lui: Pari gli mostra quanto, con il pulsante per copiarlo." }
+  rev: { t:"Dove trovo il link Revolut",
+    steps:["Apri Revolut e vai su Pagamenti, nella barra in basso.","Tocca + in alto a destra, poi Link.","Scegli Richiedi denaro e condividi il link generico, senza importo: copialo o mandalo a te stesso in chat.","Torna qui e incollalo: va bene anche tutto il messaggio, Pari prende solo il link."],
+    note:"Non trovi il link? Basta il Revtag: tocca la tua foto in alto a sinistra, è il nome sotto il tuo che inizia con @. Chi ti paga apre Revolut direttamente su di te e scrive l'importo, che Pari gli mostra con il pulsante per copiarlo." }
 };
 function payInfo(k){
   const i = PAY_INFO[k], el = document.createElement("div");
@@ -1739,8 +1739,8 @@ function paySheet(g, mid){
         <input class="inp" id="p-mail" type="email" autocapitalize="off" placeholder="nome@esempio.it" value="${esc(p.ppEmail||"")}"><span class="hint" data-h="mail"></span>
         <button type="button" class="alt" data-alt="pplink">Usa il link PayPal.me (si apre con l'importo)</button></div>`)}
     ${meth("rev","R","Revolut","si apre già sulla tua pagina", `
-      <div style="display:flex;flex-direction:column;gap:6px"><div class="lrow"><label for="p-rev">Il tuo Revtag o link revolut.me</label>${ibtn("rev")}</div>
-        <input class="inp" id="p-rev" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="@nome" value="${p.rev?"@"+esc(p.rev):""}"><span class="hint" data-h="rev"></span></div>`)}
+      <div style="display:flex;flex-direction:column;gap:6px"><div class="lrow"><label for="p-rev">Il tuo link Revolut</label>${ibtn("rev")}</div>
+        <input class="inp" id="p-rev" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Incolla il link o scrivi @nome" value="${p.rev?"revolut.me/"+esc(p.rev):""}"><span class="hint" data-h="rev"></span></div>`)}
     ${meth("bon","€","Bonifico","con IBAN e intestatario", `
       <div style="display:flex;flex-direction:column;gap:6px"><label for="p-iban" style="font-size:13px;color:var(--muted)">IBAN</label>
         <input class="inp" id="p-iban" autocapitalize="characters" spellcheck="false" placeholder="IT00 X000 0000 0000 0000 0000 000" value="${esc(ibanFmt(p.iban))}" style="font-family:var(--f-num)"><span class="hint" data-h="iban"></span></div>
@@ -1780,7 +1780,7 @@ function paySheet(g, mid){
         if (ppMail){ const v=$("#p-mail",root).value.trim(); if (/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(v)) out.ppEmail=v; else hint("mail","Email non valida."); }
         else { const v=ppNameOf($("#p-pp",root).value); if (v) out.pp=v; else hint("pp","Incolla il link paypal.me/… o solo il nome."); }
       }
-      if (on.rev){ const v=revNameOf($("#p-rev",root).value); if (v) out.rev=v; else hint("rev","Scrivi il tuo Revtag, per esempio @nome, o incolla il link revolut.me/…"); }
+      if (on.rev){ const v=revNameOf($("#p-rev",root).value); if (v) out.rev=v; else hint("rev","Non trovo un link Revolut: copialo di nuovo dall'app (tocca la i per sapere dove) o scrivi il tuo @nome."); }
       if (on.bon){
         const v=$("#p-iban",root).value.replace(/\s/g,"").toUpperCase(), h=$("#p-holder",root).value.trim();
         if (!ibanValid(v)){ ibanH.textContent = v ? "IBAN non valido: controlla le cifre" : "Scrivi l'IBAN."; ibanH.className="hint bad"; bad.push("iban"); }
