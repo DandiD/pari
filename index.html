@@ -447,6 +447,28 @@ img{max-width:100%}
 details.others{padding:0 16px}
 details.others > summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 details.others[open]{padding-bottom:16px}
+.kpis3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kpis3 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.kpis3 .kpi .num{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpis3 .kpi span:last-child{font-size:12px}
+.cbars{display:grid;grid-template-columns:auto minmax(0,1fr) auto 36px;gap:10px 10px;align-items:center;font-size:13.5px}
+.cbars .cl{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.cbars .cb{height:10px;border-radius:5px;background:var(--sunken);overflow:hidden;display:block}
+.cbars .cb i{display:block;height:100%;border-radius:5px}
+.cbars .num{text-align:right;white-space:nowrap} .cbars .pct{color:var(--muted);font-size:12px}
+.lockscr{max-width:440px;margin:24px auto 0;display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.lockscr .lockic{width:56px;height:56px;border-radius:16px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;margin-bottom:4px}
+.lockscr h1{font-size:30px;overflow-wrap:anywhere}
+.lockscr .pw{min-width:0}
+details.gmore{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+details.gmore > summary{min-height:52px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;font-weight:600;list-style:none}
+details.gmore > summary::-webkit-details-marker{display:none}
+details.gmore > summary .muted{font-weight:500;font-size:13px}
+details.gmore .gmb{padding:0 14px 14px;display:flex;flex-direction:column;gap:14px}
+.pchip .rmx{width:36px;height:36px;margin-right:-10px;border:0;background:none;color:var(--muted);border-radius:50%;font-size:13px}
+.pchip.me{border-color:var(--accent);background:var(--accent-soft);font-weight:600}
+.pchip.me small{font-weight:500}
+.ic.pp{grid-template-columns:none;gap:0;font-size:inherit} /* .pp è anche la griglia delle statistiche */
 </style>
 <script src="vendor/supabase.js"></script><!-- @supabase/supabase-js 2.45.4 -->
 <script src="config.js"></script>
@@ -946,11 +968,17 @@ function render(){
   }
   if (S.groups===null){ app.innerHTML = top + `<div class="skeleton"></div>`; return; }
   if (S.gid && S.locked){
-    app.innerHTML = top + `<form class="empty" id="unlockForm" autocomplete="off"><span class="eyebrow">Gruppo privato${(()=>{ const k = knownGroups().find(x=>x.id===S.gid); return k ? ` · ${esc(k.name)}` : ""; })()}</span><h1>Serve la password.</h1>
-      <p>Chi ha creato questo gruppo l'ha protetto con una password. Chiedila a chi ti ha mandato il link.</p>
-      <div class="joinrow" style="width:100%">${pwInput(`id="unlockIn" placeholder="Password del gruppo" aria-label="Password del gruppo"`)}<button class="btn primary" type="submit">Entra</button></div>
+    const k = knownGroups().find(x=>x.id===S.gid) || (S.all||[]).find(x=>x.id===S.gid), n = k ? (k.memberCount || (k.members||[]).length) : 0;
+    app.innerHTML = top + `<form class="lockscr" id="unlockForm" autocomplete="off">
+      <span class="lockic" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+      <span class="eyebrow">Gruppo privato${n ? ` · ${n} ${n===1?"persona":"persone"}` : ""}</span>
+      <h1>${k ? esc(k.name) : "Serve la password"}</h1>
+      <p class="muted" style="margin:0">Per entrare serve la password: chiedila a chi ti ha mandato il link. Basta inserirla una volta su questo dispositivo.</p>
+      <label class="flabel" for="unlockIn" style="margin-top:6px">Password del gruppo</label>
+      ${pwInput(`id="unlockIn" placeholder="Password" autocomplete="current-password"`)}
       <div class="status bad" id="unlockErr" hidden></div>
-      <button class="btn ghost small" type="button" data-act="home">Vai ai tuoi gruppi</button></form>`;
+      <button class="btn primary" type="submit" style="min-height:50px;font-size:16px">Entra</button>
+      <button class="btn ghost" type="button" data-act="home" style="align-self:center">Torna ai tuoi gruppi</button></form>`;
     setTimeout(()=>{ const i=$("#unlockIn"); if (i) i.focus(); }, 30);
     return;
   }
@@ -1090,7 +1118,7 @@ function swipeWrap(g, e, row){
   return `<div class="swipe" data-sid="${esc(e.id)}"><button class="sdel" data-act="swipeDel" data-id="${esc(e.id)}" tabindex="-1" aria-label="Elimina ${esc(what)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Elimina</button>${row}</div>`;
 }
 function renderLedger(g, exps, me){
-  if (!exps.length) return `<div class="empty"><span class="eyebrow">Ancora nessuna spesa</span><p>Scrivi la prima nella barra qui sopra, per esempio "Spesa 36,40 ${esc(g.members[0]?g.members[0].name:"")}". Oppure usa Dettagli per dividere in modo diverso.</p></div>`;
+  if (!exps.length) return `<div class="empty"><span class="eyebrow">Ancora nessuna spesa</span><p>Scrivi la prima nella barra qui sopra, per esempio "Spesa 36,40 ${esc(((g.members.find(m=>m.id!==me)||g.members[0])||{name:""}).name.split(/\s+/)[0])}". Per dividerla in modo diverso usa Dettagli o il +.</p></div>`;
   const sorted = [...exps].sort((a,b)=> (b.date||"").localeCompare(a.date||"") || (b.createdAt||0)-(a.createdAt||0));
   let html = `<div class="ledger">`, lastM = "";
   const monthTot = {};
@@ -1195,26 +1223,26 @@ function recapText(g, wa){
 function renderStats(g, real, total){
   if (!real.length) return `<div class="card"><h2>Statistiche</h2><p class="muted" style="margin:0">Compaiono dopo la prima spesa.</p></div>`;
   const byCat = {}; real.forEach(e=>byCat[e.cat||"altro"]=(byCat[e.cat||"altro"]||0)+e.amount);
-  const cats = Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+  const cats = Object.entries(byCat).sort((a,b)=>b[1]-a[1]), cmax = Math.max(1, cats[0][1]);
   const paid = {}, used = {};
   g.members.forEach(m=>{paid[m.id]=0;used[m.id]=0;});
   real.forEach(e=>{ paid[e.payer]=(paid[e.payer]||0)+e.amount; const s=sharesOf(e,g.members); for(const k in s) used[k]=(used[k]||0)+s[k]; });
   const mx = Math.max(1,...Object.values(paid),...Object.values(used));
-  const days = new Set(real.map(e=>e.date)).size;
+  const dates = [...new Set(real.map(e=>e.date).filter(Boolean))].sort(), days = dates.length;
+  const dl = d => `${+d.slice(8,10)} ${MONTHS[+d.slice(5,7)-1]||""}`;
+  const span = days>1 ? `dal ${dl(dates[0])} al ${dl(dates[days-1])}` : days ? `il ${dl(dates[0])}` : "";
   const biggest = real.reduce((a,e)=>e.amount>a.amount?e:a, real[0]);
-  return `<div class="card"><h2>Statistiche</h2>
-    <div class="kpis"><div class="kpi"><span class="num">${money(Math.round(total/Math.max(1,g.members.length)))}</span><span>a testa in media</span></div>
-      <div class="kpi"><span class="num">${money(Math.round(total/Math.max(1,days)))}</span><span>al giorno, su ${days} ${days===1?"giorno":"giorni"}</span></div></div>
-    <div class="flabel">Per categoria</div>
-    <div class="stack">${cats.map(([k,v])=>`<i style="width:${v/total*100}%;background:${catOf(k).c}" title="${esc(catOf(k).l)}"></i>`).join("")}</div>
-    <div class="legend">${cats.map(([k,v])=>`<span><i class="dot" style="background:${catOf(k).c}"></i> ${esc(catOf(k).l)}</span><span class="num">${money(v)}</span><span class="pct num">${Math.round(v/total*100)}%</span>`).join("")}</div>
-    <div class="flabel">Chi ha pagato e chi ha consumato</div>
-    <div class="keyrow"><span><i style="background:var(--accent)"></i>pagato</span><span><i style="background:var(--muted);opacity:.45"></i>sua parte</span></div>
-    <div class="pp">${g.members.map(m=>`<div class="name" style="display:flex;gap:8px;align-items:center">${avatar(g,m.id)}<span>${esc(m.name)}</span></div>
+  const me = S.changingMe ? null : getMe(g.id);
+  const kpi = (v, l) => `<div class="kpi"><span class="num">${v}</span><span>${l}</span></div>`;
+  return `<div class="kpis3">${kpi(money(total),"in tutto")}${kpi(money(Math.round(total/Math.max(1,g.members.length))),"a testa")}${kpi(money(Math.round(total/Math.max(1,days))),"al giorno")}</div>
+  <div class="card"><h2>Dove sono andati i soldi${span?` <span class="muted" style="font-size:12.5px;font-family:var(--f-body);font-weight:500">${esc(span)}</span>`:""}</h2>
+    <div class="cbars">${cats.map(([k,v])=>`<span class="cl"><i class="dot" style="background:${catOf(k).c}"></i>${esc(catOf(k).l)}</span><span class="cb"><i style="width:${Math.max(2,v/cmax*100)}%;background:${catOf(k).c}"></i></span><span class="num">${money(v)}</span><span class="pct num">${Math.round(v/total*100)}%</span>`).join("")}</div></div>
+  <div class="card"><h2>Chi ha pagato e chi ha speso</h2>
+    <div class="keyrow"><span><i style="background:var(--accent)"></i>ha pagato</span><span><i style="background:var(--muted);opacity:.45"></i>la sua parte</span></div>
+    <div class="pp">${g.members.map(m=>`<div class="name" style="display:flex;gap:8px;align-items:center;min-width:0">${avatar(g,m.id)}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap${m.id===me?";font-weight:600":""}">${m.id===me?"Tu":esc(m.name)}</span></div>
       <div class="bars"><div class="b paid" style="width:${paid[m.id]/mx*100}%"></div><div class="b used" style="width:${used[m.id]/mx*100}%"></div>
       <div class="lbls num"><span>${money(paid[m.id])}</span><span>${money(used[m.id])}</span></div></div>`).join("")}</div>
-    <p class="muted" style="margin:0;font-size:13px">La spesa più grande: ${esc(biggest.title)}, <span class="num">${money(biggest.amount)}</span>.</p>
-  </div>`;
+    <p class="muted" style="margin:0;font-size:13px">La spesa più grande: ${esc(biggest.title)}, <span class="num">${money(biggest.amount)}</span>.</p></div>`;
 }
 
 /* ---------- sheets ---------- */
@@ -1571,7 +1599,7 @@ function paySheet(g, mid){
   const ibtn = k => `<button type="button" class="ibtn" data-info="${k}" aria-label="Come trovo il link?"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg></button>`;
   const meth = (k, ic, title, sub, body) => `<div class="pmeth"><label class="top"><span class="ic ${k}">${ic}</span><span class="tt">${title}<small>${sub}</small></span><input type="checkbox" data-on="${k}" ${on[k]?"checked":""}></label><div class="pbody" data-body="${k}" ${on[k]?"":"hidden"}>${body}</div></div>`;
   const html = `<div class="sh"><h2>Come vuoi essere pagato?</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
-    <p class="muted" style="margin:0;font-size:14px">Chi ti deve dei soldi li vede in Saldi, con i tasti per pagarti.</p>
+    <p class="muted" style="margin:0;font-size:14px">Chi ti deve dei soldi trova in Saldi un pulsante per pagarti, con l'importo già scritto.</p>
     <div class="paysheet" style="display:flex;flex-direction:column;gap:10px">
     ${meth("sat","S","Satispay","si apre già sulla tua pagina", `
       <div data-sat-link ${satTel?"hidden":""} style="display:flex;flex-direction:column;gap:6px"><div class="lrow"><label for="p-sat">Il tuo link Satispay</label>${ibtn("sat")}</div>
@@ -1693,27 +1721,41 @@ function groupSheet(existing){
         <form class="row" id="g-pform" style="flex-wrap:nowrap" autocomplete="off">${pwInput(`id="g-pass" autocomplete="new-password" placeholder="${g.private?"Nuova password":"Scegli una password"}" aria-label="Password del gruppo"`)}<button class="btn" type="submit">${g.private?"Cambia":"Imposta"}</button></form>
         ${g.private?`<button class="btn ghost small" type="button" data-pclear style="align-self:flex-start">Togli la password</button>`:""}</div>${adminOf(g.id) ? adminLinkField(g) : ""}`
     : g.private ? `<p class="muted" style="margin:0;font-size:13px">Gruppo privato. Solo chi l'ha creato può cambiare la password o eliminarlo.</p>` : "";
+  const curField = `<div class="field"><label for="g-cur">Valuta</label><select class="inp" id="g-cur">${curOptions(curOf(g), hasExp)}</select>
+      ${hasExp?`<span class="muted" style="font-size:12.5px">Il gruppo ha già spese: cambiando valuta cambia il simbolo, gli importi restano gli stessi numeri e non vengono convertiti. Le valute senza decimali (come won e yen) si scelgono solo in un gruppo senza spese.</span>`:""}</div>`;
+  const peopleField = `<div class="field"><span class="flabel">${existing?"Persone":"Chi partecipa"}</span><div id="g-members"></div>
+      <form class="row" id="g-add" style="margin-top:6px;flex-wrap:nowrap"><input class="inp" id="g-new" placeholder="${existing?"Nome":"Aggiungi un nome e premi Invio"}" aria-label="Nome di chi partecipa" style="flex:1" enterkeyhint="done"><button class="btn" type="submit"${existing?"":` aria-label="Aggiungi persona" style="width:48px;min-height:48px;padding:0"`}>${existing?"Aggiungi":"+"}</button></form>
+      ${existing?"":`<span class="muted" style="font-size:12.5px">Il primo nome sei tu. Puoi scriverne più di uno separati da virgole.</span>`}</div>`;
   const html = `<div class="sh"><h2>${existing?"Modifica gruppo":"Nuovo gruppo"}</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
-    <div class="field"><label for="g-name">Nome</label><input class="inp" id="g-name" value="${esc(g.name)}" placeholder="Es. Casa via Po, Sardegna 2027"></div>
-    <div class="field"><label for="g-cur">Valuta</label><select class="inp" id="g-cur">${curOptions(curOf(g), hasExp)}</select>
-      ${hasExp?`<span class="muted" style="font-size:12.5px">Il gruppo ha già spese: cambiando valuta cambia il simbolo, gli importi restano gli stessi numeri e non vengono convertiti. Le valute senza decimali (come won e yen) si scelgono solo in un gruppo senza spese.</span>`:""}</div>
-    <div class="field"><span class="flabel">Persone</span><div id="g-members"></div>
-      <form class="row" id="g-add" style="margin-top:6px;flex-wrap:nowrap"><input class="inp" id="g-new" placeholder="Nome" style="flex:1"><button class="btn" type="submit">Aggiungi</button></form></div>
-    ${pass}
+    <div class="field"><label for="g-name">${existing?"Nome":"Come lo chiamate?"}</label><input class="inp" id="g-name" value="${esc(g.name)}" placeholder="Es. Casa via Po, Sardegna 2027"></div>
+    ${existing ? curField + peopleField + pass
+      : peopleField + `<details class="gmore"><summary><span>Valuta e password</span><span class="muted" id="g-sum">Euro · senza password</span></summary><div class="gmb">${curField}${pass}</div></details>`}
     <div class="status" id="g-status" hidden></div>
     <div class="actions">${existing && admin?`<button class="btn danger" data-del>Elimina gruppo</button>`:"<span></span>"}<div class="row"><button class="btn" data-x>Annulla</button><button class="btn primary" data-save>${existing?"Salva":"Crea gruppo"}</button></div></div>`;
   openSheet(html, root=>{
     root.querySelectorAll("[data-x]").forEach(b=>b.onclick=closeSheet);
     const list = $("#g-members",root), save = root.querySelector("[data-save]"), st=$("#g-status",root);
     function draw(){
+      // Gruppo nuovo: le persone come pulsanti, il primo sei tu. Gruppo esistente: righe per rinominare.
+      if (!existing){
+        list.className = "chips";
+        list.innerHTML = g.members.length ? g.members.map((m,i)=>`<span class="pchip${i===0?" me":""}">${avatar(g,m.id)}${esc(m.name)}${i===0?` <small class="muted">· tu</small>`:""}<button type="button" class="rmx" data-rm="${esc(m.id)}" aria-label="Togli ${esc(m.name)}">✕</button></span>`).join("")
+          : `<p class="muted" style="margin:4px 0">Comincia da te, poi aggiungi gli altri.</p>`;
+        list.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ g.members=g.members.filter(m=>m.id!==b.dataset.rm); draw(); });
+        check(); return;
+      }
       list.innerHTML = g.members.length ? g.members.map(m=>`<div class="mrow">${avatar(g,m.id)}<input class="inp grow" id="gm-${esc(m.id)}" data-rename="${esc(m.id)}" value="${esc(m.name)}" aria-label="Nome">${involved.has(m.id)?`<span class="muted" style="font-size:12px;white-space:nowrap">ha spese</span>`:`<button class="btn ghost small" data-rm="${esc(m.id)}" aria-label="Rimuovi ${esc(m.name)}">Rimuovi</button>`}</div>`).join("")
         : `<p class="muted" style="margin:4px 0">Aggiungi almeno due persone, te compreso.</p>`;
       list.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ g.members=g.members.filter(m=>m.id!==b.dataset.rm); draw(); });
       list.querySelectorAll("[data-rename]").forEach(i=>i.oninput=()=>{ const m=g.members.find(m=>m.id===i.dataset.rename); if(m) m.name=i.value; check(); });
       check();
     }
-    function check(){ save.disabled = !($("#g-name",root).value.trim() && g.members.filter(m=>m.name.trim()).length>=2); }
-    $("#g-name",root).oninput = check;
+    function check(){ save.disabled = !($("#g-name",root).value.trim() && (g.members.filter(m=>m.name.trim()).length + ($("#g-new",root).value.trim()?1:0))>=2);
+      const sum = $("#g-sum",root); if (sum){ const c=$("#g-cur",root), pw=$("#g-pass",root);
+        sum.textContent = `${(CURRENCIES.find(x=>x[0]===c.value)||[,"Euro"])[1]} · ${pw && pw.value ? "con password" : "senza password"}`; } }
+    $("#g-name",root).oninput = check; $("#g-new",root).addEventListener("input", check);
+    const gc = $("#g-cur",root); if (gc) gc.addEventListener("change", check);
+    const gp = $("#g-pass",root); if (gp) gp.addEventListener("input", check);
     $("#g-add",root).onsubmit = ev=>{ ev.preventDefault(); const i=$("#g-new",root); const names=i.value.split(",").map(s=>s.trim()).filter(Boolean);
       names.forEach(n=>g.members.push({id:uid(), name:n})); i.value=""; draw(); i.focus(); };
     draw();
@@ -1746,6 +1788,7 @@ function groupSheet(existing){
       if (!existing && !adminOf(g.id)) lsSet("pari.adm."+g.id, secureId(32));
       save.disabled = true;
       try { await store.saveGroup(g); if (newPass) await store.setPassword(g.id, newPass);
+        if (!existing && g.members[0]) lsSet("pari.me."+g.id, g.members[0].id);
         closeSheet(); if (!existing){ openGroup(g.id); if (remote) adminLinkSheet(g); } toast(existing?"Gruppo aggiornato":newPass?"Gruppo privato creato":"Gruppo creato"); }
       catch(err){ save.disabled=false; if (/currency_locked/.test(String(err && err.message))){ handleWriteError(err); return; } st.hidden=false; st.className="status bad"; st.textContent = err && err.code==="quota_exceeded" ? "Spazio esaurito per nuovi gruppi." : "Salvataggio non riuscito. Riprova."; }
     };
@@ -2009,7 +2052,7 @@ document.addEventListener("submit", async ev=>{
       if (!r.error){ openGroup(gid); return; }
       err.hidden = false;
       err.textContent = r.error==="too_many_attempts" ? "Troppi tentativi sbagliati. Riprova tra 15 minuti."
-        : r.error==="group_not_found" ? "Questo gruppo non esiste più." : "Password sbagliata.";
+        : r.error==="group_not_found" ? "Questo gruppo non esiste più." : "Non è quella giusta. Attenzione a maiuscole e minuscole.";
       inp.select();
     } catch(e){ err.hidden = false; err.textContent = "Non riesco a controllare la password. Controlla la connessione e riprova."; }
     btn.disabled = false;
