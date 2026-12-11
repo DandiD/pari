@@ -4,7 +4,7 @@
 // Font, script e icone: dalla cache, aggiornati in background.
 // Le chiamate a Supabase (altro dominio) non passano da qui.
 // Quando cambia la lista dei file, aumenta VERSION.
-const VERSION = "pari-v3";
+const VERSION = "pari-v4";
 const SHELL = [
   "./",
   "index.html",
@@ -12,6 +12,7 @@ const SHELL = [
   "config.js",
   "manifest.webmanifest",
   "vendor/supabase.js",
+  "vendor/avataaars.js",
   "fonts/fonts.css",
   "fonts/FamiljenGrotesk-latin.woff2",
   "fonts/FamiljenGrotesk-latin-ext.woff2",
