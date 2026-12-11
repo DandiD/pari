@@ -1075,7 +1075,7 @@ function recapText(g, wa){
       const p = payOf(g, t.to); if (!p) return;
       withCur(sc, ()=>{
         if (p.pp) lines.push(`  PayPal: https://paypal.me/${encodeURIComponent(p.pp)}/${(t.amt/FAC).toFixed(DIG)}${CUR==="EUR"?"":CUR}`);
-        if (p.sat && CUR==="EUR") lines.push(`  Satispay: ${p.sat}`);
+        if (p.sat && CUR==="EUR") lines.push(`  Satispay: ${satPayUrl(p.sat, t.amt)}`);
       });
     });
   }
@@ -1353,6 +1353,14 @@ function drawReceived(g, e, el){
 /* ---------- metodi di pagamento ---------- */
 // Il link "invita amici" di Satispay (/promocode/) non serve a pagare: quello giusto è il link del profilo (/download/qrcode/…)
 const isSatPromo = v => /satispay\.com\/promocode\//i.test(String(v||""));
+// Link Satispay con l'importo già scritto: stesso codice utente del link profilo, importo in centesimi.
+// Es. /download/qrcode/S6Y-CON--… → /app/match/link/user/S6Y-CON--…?amount=1500&currency=EUR
+// Se il link salvato ha un'altra forma, si usa così com'è (l'importo lo scrive chi paga).
+function satPayUrl(link, cents){
+  const m = String(link||"").match(/satispay\.com\/(?:download\/qrcode|app\/match\/link\/user)\/([A-Za-z0-9-]+)/i);
+  return m && cents>0 ? `https://web.satispay.com/app/match/link/user/${m[1]}?amount=${Math.round(cents)}&currency=EUR` : link;
+}
+const satHasAmount = (link, cents) => satPayUrl(link, cents) !== link;
 const payRaw = (g, mid) => (g && g.pay && g.pay[mid]) || null;
 const payOf = (g, mid) => { let p = payRaw(g, mid); if (!p) return null; if (isSatPromo(p.sat)) p = {...p, sat:""};
   return p.sat || p.satTel || p.pp || p.ppEmail || p.iban ? p : null; };
@@ -1378,7 +1386,7 @@ function payBlock(g, t, me){
   if (!p) return `<div class="paynames">${to} non ha ancora aggiunto i metodi di pagamento.</div>`;
   const amt = plain(t.amt), rows = [];
   const eur = CUR==="EUR";   // Satispay funziona solo in euro
-  if (p.sat && eur) rows.push(`<div class="pm"><span class="ic sat">S</span><span class="tt">Satispay<small>nell'app scrivi ${amt} €</small></span><a class="btn small primary" href="${esc(p.sat)}" target="_blank" rel="noopener noreferrer">Apri</a></div>`);
+  if (p.sat && eur) rows.push(`<div class="pm"><span class="ic sat">S</span><span class="tt">Satispay<small>${satHasAmount(p.sat, t.amt) ? "importo già scritto" : `nell'app scrivi ${amt} €`}</small></span><a class="btn small primary" href="${esc(satPayUrl(p.sat, t.amt))}" target="_blank" rel="noopener noreferrer">Apri</a></div>`);
   else if (p.satTel && eur) rows.push(`<div class="pm"><span class="ic sat">S</span><span class="tt">Satispay<small class="mono">${esc(p.satTel)}</small></span><button class="btn small" data-act="copyVal" data-v="${esc(p.satTel)}" data-l="Numero">Copia</button></div>`);
   if (p.pp) rows.push(`<div class="pm"><span class="ic pp">P</span><span class="tt">PayPal<small>importo già scritto</small></span><a class="btn small primary" href="https://paypal.me/${encodeURIComponent(p.pp)}/${(t.amt/FAC).toFixed(DIG)}${eur?"":CUR}" target="_blank" rel="noopener noreferrer">Apri</a></div>`);
   else if (p.ppEmail) rows.push(`<div class="pm"><span class="ic pp">P</span><span class="tt">PayPal<small>${esc(p.ppEmail)}</small></span><button class="btn small" data-act="copyVal" data-v="${esc(p.ppEmail)}" data-l="Email">Copia</button></div>`);
@@ -1390,7 +1398,7 @@ const PROMO_HINT = "Questo è il link per invitare amici su Satispay, non quello
 const PAY_INFO = {
   sat: { t:"Dove trovo il link Satispay",
     steps:["Apri Satispay sulla schermata Home.","Tocca la tua foto in alto a sinistra, poi il tuo nome utente.","Tocca Condividi e copia il link, oppure mandalo a te stesso in chat.","Torna qui e incollalo: va bene anche tutto il messaggio, Pari prende solo il link."],
-    note:"Chi ti paga apre Satispay direttamente su di te. L'importo lo scrive a mano: Pari gli mostra quanto." },
+    note:"Chi ti paga apre Satispay direttamente su di te, con l'importo già scritto." },
   pp: { t:"Dove trovo il link PayPal.me",
     steps:["Apri l'app PayPal o paypal.com ed entra nel tuo conto.","Vai su Impostazioni, poi Profilo: lì trovi il tuo link paypal.me/…","Copialo e incollalo qui. Basta anche solo il nome dopo paypal.me/."],
     note:"Se non hai ancora un link, lo crei gratis su paypal.me. Scegli bene il nome: dopo non si può cambiare." }
