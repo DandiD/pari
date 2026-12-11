@@ -2065,7 +2065,7 @@ const pushSynced = new Set();
 let pushKeyP = null;
 function vapidKey(){
   // Funzione non pubblicata o senza chiavi: Supabase risponde 404/503, spesso senza CORS, quindi anche l'errore di rete vale "spenta"
-  return pushKeyP = pushKeyP || fetch(PUSH_FN, { headers:{ apikey:SUPABASE_KEY } })
+  return pushKeyP = pushKeyP || fetch(PUSH_FN, { headers:{ apikey:SUPABASE_KEY }, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined })
     .catch(()=>Promise.reject(new Error("push_off")))
     .then(r=>r.ok ? r.json() : Promise.reject(new Error("push_off")))
     .then(j=>{ const s = String(j.publicKey||"").replace(/-/g,"+").replace(/_/g,"/"); const b = atob(s + "=".repeat((4 - s.length%4)%4));
@@ -2126,31 +2126,51 @@ function pushSheet(g, mid){
     const st = $("#n-status",root), fail = msg=>{ go.disabled=false; st.hidden=false; st.className="status bad"; st.textContent=msg; };
     // Chiave e service worker si preparano mentre la scheda è aperta, così dopo il tocco l'iscrizione è immediata
     let reg = null, key = null;
-    if (!on){ navigator.serviceWorker.ready.then(r=>reg=r); vapidKey().then(k=>key=k).catch(()=>{}); }
+    // register è innocuo se il service worker c'è già; se non era partito, "ready" altrimenti aspetterebbe per sempre
+    if (!on){ navigator.serviceWorker.register("sw.js").catch(()=>{}); navigator.serviceWorker.ready.then(r=>reg=r); vapidKey().then(k=>key=k).catch(()=>{}); }
+    // Ogni passaggio ha un tempo massimo: se uno si blocca il pulsante torna attivo e il messaggio dice quale
+    const within = (p, ms, step) => Promise.race([p, new Promise((_, no)=>setTimeout(()=>no(Object.assign(new Error("stuck"), { step })), ms))]);
+    const label = go.textContent;
     go.onclick = async ()=>{
-      go.disabled = true;
-      if (on){ await pushOff(g.id); closeSheet(); toast("Notifiche disattivate"); render(); return; }
+      go.disabled = true; go.textContent = "Un attimo…"; st.hidden = true;
+      const done = ()=>{ go.disabled = false; go.textContent = label; };
+      if (on){ try { await within(pushOff(g.id), 10000, "off"); } catch(e){} closeSheet(); toast("Notifiche disattivate"); render(); return; }
+      let waitT = null;
       try {
-        // Il permesso si chiede subito, dentro il tocco: Safari su iPhone lo rifiuta se prima c'è un'attesa
-        const perm = Notification.permission==="granted" ? "granted" : await Notification.requestPermission();
-        if (perm!=="granted"){ fail(perm==="denied" ? "Hai bloccato le notifiche: riattivale da Impostazioni → Notifiche → Pari." : "Per attivarle, tocca Consenti quando te lo chiede."); return; }
-        if (!reg) reg = await navigator.serviceWorker.ready;
-        if (!key) key = await vapidKey();
+        // Il permesso si chiede subito, dentro il tocco: Safari su iPhone lo rifiuta se prima c'è un'attesa.
+        // Chrome a volte non apre la finestra e mette solo un'icona nella barra: dopo qualche secondo lo diciamo.
+        let perm = Notification.permission;
+        if (perm!=="granted"){
+          const ask = Notification.requestPermission();
+          waitT = setTimeout(()=>{ st.hidden=false; st.className="status"; st.textContent="Tocca Consenti nella richiesta del browser. Non la vedi? Tocca l'icona del lucchetto o della campanella accanto all'indirizzo e consenti le notifiche."; }, 4000);
+          perm = await within(ask, 60000, "permission");
+          clearTimeout(waitT); st.hidden = true;
+        }
+        if (perm!=="granted"){ done(); fail(perm==="denied" ? "Hai bloccato le notifiche: riattivale dalle impostazioni del browser (su iPhone: Impostazioni → Notifiche → Pari)." : "Per attivarle, tocca Consenti quando te lo chiede."); return; }
+        if (!reg) reg = await within(navigator.serviceWorker.ready, 10000, "sw");
+        if (!key) key = await within(vapidKey(), 10000, "key");
         let sub;
-        try { sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:key }); }
+        try { sub = await within(reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:key }), 20000, "subscribe"); }
         catch(err){
+          if (err && err.step) throw err;
           // Iscrizione vecchia con un'altra chiave: si rifà
           const old = await reg.pushManager.getSubscription(); if (!old) throw err;
-          await old.unsubscribe(); sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:key });
+          await old.unsubscribe(); sub = await within(reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:key }), 20000, "subscribe");
         }
-        await pushSave(g.id, mid, sub); pushSynced.add(g.id);
+        await within(pushSave(g.id, mid, sub), 15000, "save"); pushSynced.add(g.id);
         closeSheet(); toast("Notifiche attive"); render();
       } catch(err){
+        clearTimeout(waitT); done();
+        const step = err && err.step;
+        console.error("Notifiche:", step || "", err);
         if (Notification.permission==="denied") fail("Hai bloccato le notifiche: riattivale dalle impostazioni del browser.");
-        else if (/push_off/.test(String(err && err.message))) fail("Le notifiche non sono ancora attive su Pari. Riprova più tardi.");
+        else if (step==="permission") fail("Il browser non ha mostrato la richiesta. Tocca l'icona del lucchetto o della campanella accanto all'indirizzo, consenti le notifiche e riprova.");
+        else if (step==="sw") fail("L'app non ha finito di prepararsi. Chiudi Pari del tutto, riaprila e riprova.");
+        else if (step==="key" || /push_off/.test(String(err && err.message))) fail("Le notifiche non sono ancora attive su Pari. Riprova più tardi.");
+        else if (step==="subscribe") fail("Il servizio di notifiche del telefono non risponde. Controlla la connessione e riprova; se usi Samsung Internet, prova da Chrome.");
+        else if (step==="save") fail("Non riesco a salvare l'iscrizione: controlla la connessione e riprova.");
         else if (err && err.code==="PGRST202") fail("Il database di Pari non è ancora pronto per le notifiche. Riprova più tardi.");
         else if (!handleWriteError(err)){
-          console.error("Notifiche:", err);
           const why = err && (err.code || err.name) ? ` (${err.code || err.name})` : "";
           fail(`Non sono riuscito ad attivarle${why}. Riprova.`);
         }
