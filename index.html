@@ -2093,6 +2093,8 @@ function pushSheet(g, mid){
   const body = ios
     ? `<p class="muted" style="margin:0;font-size:14px">Su iPhone e iPad le notifiche arrivano solo dall'app installata. Aggiungi Pari alla schermata Home, aprilo da lì, entra nel gruppo e attivale.</p>
        <div class="actions"><span></span><button class="btn primary" data-inst>Come si installa</button></div>`
+    : !pushSupported() && IOS
+    ? `<p class="muted" style="margin:0;font-size:14px">Le notifiche delle app installate arrivano da iOS 16.4 in poi. Aggiorna l'iPhone da Impostazioni → Generali → Aggiornamento software, poi riapri Pari dalla schermata Home.</p>`
     : !pushSupported()
     ? `<p class="muted" style="margin:0;font-size:14px">Questo browser non riceve notifiche dai siti. Prova con Chrome, Edge, Firefox o Safari aggiornati.</p>`
     : denied
@@ -2106,13 +2108,16 @@ function pushSheet(g, mid){
     const inst = root.querySelector("[data-inst]"); if (inst) inst.onclick = iosInstallSheet;
     const go = root.querySelector("[data-go]"); if (!go) return;
     const st = $("#n-status",root), fail = msg=>{ go.disabled=false; st.hidden=false; st.className="status bad"; st.textContent=msg; };
-    // La chiave e il service worker si preparano subito: Safari chiede il permesso solo se subscribe parte dal tocco
+    // Chiave e service worker si preparano mentre la scheda è aperta, così dopo il tocco l'iscrizione è immediata
     let reg = null, key = null;
     if (!on){ navigator.serviceWorker.ready.then(r=>reg=r); vapidKey().then(k=>key=k).catch(()=>{}); }
     go.onclick = async ()=>{
       go.disabled = true;
       if (on){ await pushOff(g.id); closeSheet(); toast("Notifiche disattivate"); render(); return; }
       try {
+        // Il permesso si chiede subito, dentro il tocco: Safari su iPhone lo rifiuta se prima c'è un'attesa
+        const perm = Notification.permission==="granted" ? "granted" : await Notification.requestPermission();
+        if (perm!=="granted"){ fail(perm==="denied" ? "Hai bloccato le notifiche: riattivale da Impostazioni → Notifiche → Pari." : "Per attivarle, tocca Consenti quando te lo chiede."); return; }
         if (!reg) reg = await navigator.serviceWorker.ready;
         if (!key) key = await vapidKey();
         let sub;
