@@ -370,13 +370,83 @@ img{max-width:100%}
 .pw{position:relative;display:flex;flex:1;min-width:200px}
 .pw .inp{flex:1;width:100%;min-width:0;padding-right:92px}
 .pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--accent);font:inherit;font-size:13px;font-weight:600;padding:6px 10px;border-radius:8px;cursor:pointer}
-@media (max-width:899px){ .toast{bottom:calc(84px + env(safe-area-inset-bottom, 0px))} }
+@media (max-width:899px){ .toast{bottom:calc(96px + env(safe-area-inset-bottom, 0px))} }
 .foot-note{font-size:12.5px;color:var(--muted);text-align:center;padding-top:8px}
 .about p{margin:0 0 10px}
 .about ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
 .legal{max-width:1080px;font-size:12px;color:var(--muted);text-align:center;margin:20px auto 0}
 .legal a{color:inherit}
 .legal.ver{margin-top:4px;opacity:.7}
+
+/* redesign mobile: intestazione compatta, barra in basso, scelte a pulsanti */
+.gtop{display:flex;align-items:center;gap:4px}
+.gtop .back{width:44px;height:44px;margin-left:-10px;display:grid;place-items:center;border:0;background:none;color:var(--ink);border-radius:50%;flex:none}
+.gtop .ttl{flex:1;min-width:0}
+.gtop h1{font-size:21px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gtop .gmeta{font-size:12.5px;color:var(--muted)}
+.gtop .ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;border:0;background:transparent;color:var(--muted);flex:none;padding:0}
+.gtop .ib.primary{background:var(--accent);color:var(--accent-ink)}
+@media (min-width:900px){ .gtop h1{font-size:30px} }
+.me2{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.me2 .meav{border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);font-size:11px;font-weight:600;min-width:44px}
+.me2 .meav .av{width:36px;height:36px;font-size:15px}
+.me2 .mid{flex:1;min-width:0}
+.me2 .big{font-family:var(--f-num);font-size:26px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums}
+.me2 .big.pos{color:var(--pos)} .me2 .big.neg{color:var(--neg)}
+.me2 .nx{font-size:12.5px;color:var(--muted);margin-top:2px}
+.me2 .nx b{color:var(--ink);font-weight:600}
+.me2 .go{min-height:44px;padding:0 14px;border-radius:999px;background:var(--accent-soft);color:var(--accent);border:0;font-weight:600;font-size:13.5px;display:flex;align-items:center;gap:4px;flex:none}
+@media (min-width:900px){ .me2 .go{display:none} }
+.viewonly{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:8px 8px 8px 14px}
+.picklist{display:flex;flex-direction:column;gap:8px}
+.pickrow{min-height:56px;border:1px solid var(--line);border-radius:14px;background:var(--bg);display:flex;align-items:center;gap:12px;padding:0 14px;font-weight:600;font-size:16px;text-align:left}
+.pickrow:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pickrow .av{width:34px;height:34px;font-size:14px}
+.pickrow small{margin-left:auto;font-weight:500;color:var(--muted);font-size:12.5px}
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background:var(--surface);border-top:1px solid var(--line);display:flex;align-items:center;gap:8px}
+.bnav .tb{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+.bnav .tb button{min-height:48px;border:0;border-radius:12px;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:600}
+.bnav .tb button[aria-selected="true"]{color:var(--accent);background:var(--accent-soft)}
+.bnav .plus{width:56px;height:56px;border-radius:18px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 8px 20px -8px rgba(46,57,201,.6);flex:none}
+@media (min-width:900px){ .bnav{display:none} }
+.exp .what .s{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+.exp .amt .m{white-space:nowrap}
+@media (max-width:520px){ .exp .amt{max-width:none} }
+.exp .what .s .st{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tx.oth{grid-template-columns:minmax(0,1fr) auto 44px}
+.tx .chk{width:44px;height:44px;margin-right:-8px;border:0;background:none;color:var(--muted);border-radius:50%;display:grid;place-items:center;padding:0}
+.tx .chk:hover{color:var(--pos);background:var(--pos-soft)}
+.tx.mine{margin:4px -8px;padding:10px 8px;border-radius:12px;border-top:0}
+.tx.mine + .tx{border-top:0}
+.tx.mine.get{background:var(--pos-soft)} .tx.mine.get > .num{color:var(--pos)}
+.tx.mine.pay{background:var(--accent-soft)}
+.tx.mine .act .btn{min-height:44px}
+.receipt .foot .wide{flex:1;min-height:46px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.pchip{min-height:44px;border:1px solid var(--line);border-radius:999px;background:var(--surface);display:inline-flex;align-items:center;gap:6px;padding:0 14px 0 6px;font-weight:500;font-size:14px}
+.pchip .av{width:26px;height:26px;font-size:11px}
+.pchip[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);font-weight:600;box-shadow:inset 0 0 0 1px var(--accent)}
+.schip{min-height:44px;border:1px dashed var(--line);border-radius:12px;background:transparent;color:var(--muted);padding:0 14px;font-weight:500;font-size:14px}
+.schip[aria-pressed="true"]{border:1px solid var(--pos-soft);background:var(--pos-soft);color:var(--pos);font-weight:600}
+.schip.all{border-style:solid;border-color:var(--pos);color:var(--pos);background:var(--surface);font-weight:600}
+.schip.all[aria-pressed="true"]{background:var(--pos);color:var(--surface)}
+.amtbig{display:flex;flex-direction:column;align-items:center;gap:2px}
+.amtbig label{font-size:12.5px;font-weight:600;color:var(--muted)}
+.amtbig .r{display:flex;align-items:baseline;justify-content:center;gap:6px;max-width:100%}
+.amtbig input{width:min(240px,62vw);border:0;border-bottom:2px solid var(--line);background:transparent;text-align:right;font-family:var(--f-num);font-size:38px;font-weight:500;padding:0 2px;outline:none;color:var(--ink);font-variant-numeric:tabular-nums}
+.amtbig input:focus{border-bottom-color:var(--accent)}
+.amtbig .cur{font-family:var(--f-num);font-size:24px;color:var(--muted)}
+.splitline{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}
+.esum{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.esum h3{font-family:var(--f-display);font-size:22px;margin:0}
+.esum .big{font-family:var(--f-num);font-size:34px;font-weight:500;line-height:1.1}
+.myshare{background:var(--neg-soft);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.myshare .lrow{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-weight:600}
+.myshare .lrow .num{color:var(--neg);font-size:20px;font-weight:500}
+details.others{padding:0 16px}
+details.others > summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+details.others[open]{padding-bottom:16px}
 </style>
 <script src="vendor/supabase.js"></script><!-- @supabase/supabase-js 2.45.4 -->
 <script src="config.js"></script>
@@ -541,7 +611,9 @@ function parseCents(str){
   return isFinite(v) ? Math.round(v*FAC) : NaN;
 }
 const centsToInput = c => (c/FAC).toFixed(DIG).replace(".",",");
-const initials = n => (n||"?").trim().split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase();
+// "a" davanti a un nome che inizia per a diventa "ad": ad Anna, a Luca
+const aD = n => /^a/i.test(String(n||"")) ? "ad " + n : "a " + n;
+const initials = n =>(n||"?").trim().split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase();
 const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
 const lsSet = (k,v) => { try { v==null ? localStorage.removeItem(k) : localStorage.setItem(k,v); } catch(e){} };
 
@@ -863,7 +935,7 @@ function handleWriteError(err, fallback){
 function render(){
   const app = $("#app");
   setCur(curOf(S.gid && group()));
-  const acts = (canInstall() ? `<button class="btn small" data-act="install">Installa l'app</button>` : "") + (S.gid && group() ? `<button class="btn ghost small" data-act="home">← Tutti i gruppi</button>` : "");
+  const acts = (canInstall() ? `<button class="btn small" data-act="install">Installa l'app</button>` : "") + (S.gid && !group() ? `<button class="btn ghost small" data-act="home">← I tuoi gruppi</button>` : "");
   const top = `<div class="top${acts?" has-acts":""}"><div class="brand"><b>pari<i>.</i></b><span>conti divisi, senza limiti</span></div>${acts?`<div class="acts">${acts}</div>`:""}</div>`;
   const banner = store.mode==="local" ? `<div class="banner">Anteprima: il database non è ancora collegato, quindi vedi un gruppo di esempio e le modifiche non vengono salvate. Inserisci la chiave di Supabase in config.js.</div>`
     : (!store.canWrite ? `<div class="banner">Puoi vedere i conti ma non aggiungere spese. Chiedi a chi ha creato il gruppo di aggiungerti alla pagina con la tua email, come Editor, poi ricarica.</div>` : "");
@@ -891,7 +963,8 @@ function render(){
     return;
   }
   const g = S.gid && group();
-  app.innerHTML = top + banner + (g ? renderGroup(g) : renderHome());
+  // Dentro un gruppo l'intestazione è quella del gruppo (indietro, nome, invita): niente marchio sopra
+  app.innerHTML = (g ? "" : top) + banner + (g ? renderGroup(g) : renderHome());
   const q = $("#quickIn"); if (q && S.focusQuick){ q.focus(); q.setSelectionRange(q.value.length,q.value.length); S.focusQuick=false; }
 }
 
@@ -915,14 +988,23 @@ function renderHome(){
       <p>Crea un gruppo, aggiungi chi partecipa e registra le spese. Pari calcola chi deve cosa e il modo più corto per chiudere i conti. I gruppi compaiono qui per tutti: mettici una password se vuoi che entri solo chi la conosce.</p>
       ${store.canWrite ? `<div class="row"><button class="btn primary" data-act="newGroup">Crea un gruppo</button><button class="btn" data-act="exampleGroup">Prova con un gruppo di esempio</button></div>` : ""}</div>${JOIN}`;
   }
-  return `<div class="row" style="justify-content:space-between"><h1>Gruppi</h1><div class="row" style="gap:6px"><button class="btn ghost" data-act="about">Cos'è Pari</button>${store.canWrite?`<button class="btn primary" data-act="newGroup">Nuovo gruppo</button>`:""}</div></div>
-  <div class="groups">${gs.map(g=>`<button class="gcard" data-act="open" data-id="${esc(g.id)}">
+  // Prima i gruppi aperti su questo dispositivo; gli altri gruppi di Pari restano raggiungibili, ma chiusi in fondo
+  const here = new Set((S.groups||[]).map(g=>g.id));
+  const mine = gs.filter(g=>here.has(g.id)), others = gs.filter(g=>!here.has(g.id));
+  const head = `<div class="row" style="justify-content:space-between"><h1>I tuoi gruppi</h1><div class="row" style="gap:6px"><button class="btn ghost" data-act="about">Cos'è Pari</button>${store.canWrite?`<button class="btn primary" data-act="newGroup">Nuovo gruppo</button>`:""}</div></div>`;
+  return head + (mine.length ? cards(mine) : `<p class="muted" style="margin:0">Non hai ancora aperto nessun gruppo su questo dispositivo. Creane uno o apri il link che ti hanno mandato.</p>`)
+    + JOIN
+    + (others.length ? `<details class="card others"><summary>Altri gruppi su Pari (${others.length})</summary>${cards(others)}</details>` : "")
+    + `<p class="foot-note">I gruppi privati chiedono la password per entrare.</p>`;
+}
+function cards(gs){
+  return `<div class="groups">${gs.map(g=>`<button class="gcard" data-act="open" data-id="${esc(g.id)}">
     <div class="row" style="justify-content:space-between;width:100%"><h3>${esc(g.name)}</h3>${g.example?`<span class="tag">Esempio</span>`:g.private?`<span class="tag">Privato</span>`:""}</div>
     <div class="avatars">${g.members.map(m=>avatar(g,m.id)).join("")}</div>
     <div class="muted" style="font-size:13px">${(()=>{ const n = g.members.length || g.memberCount || 0, who = n ? `${n} ${n===1?"persona":"persone"}` : "";
       if (!g.members.length) return who ? `${who} · serve la password` : "Serve la password per entrare";
       return who + (getMe(g.id) ? ` · tu sei ${esc(memberName(g,getMe(g.id)))}` : ""); })()}</div>
-  </button>`).join("")}</div>${JOIN}<p class="foot-note">Qui ci sono tutti i gruppi di Pari. Quelli privati chiedono la password per entrare.</p>`;
+  </button>`).join("")}</div>`;
 }
 
 function renderGroup(g){
@@ -937,33 +1019,48 @@ function renderGroup(g){
   const claimed = new Map(claimsOf(g).filter(c=>c.u!==store.uid).map(c=>[c.m,true]));
 
   let who = "", meCard = "";
-  if (!me){
-    who = `<div class="pick"><div><div class="eyebrow">Prima di iniziare</div><h2>Chi sei in questo gruppo?</h2>
-      <p class="muted">Le spese che aggiungi risulteranno pagate da te, e vedrai subito quanto devi o ti devono.</p></div>
-      <div class="pickgrid">${g.members.map(m=>`<button class="pickbtn" data-act="me" data-id="${esc(m.id)}">${avatar(g,m.id)}<span>${esc(m.name)}</span>${claimed.has(m.id)?`<small>già scelto</small>`:""}</button>`).join("")}</div>
-      ${S.changingMe?`<button class="btn ghost small" data-act="cancelMe" style="align-self:flex-start">Annulla</button>`:""}</div>`;
+  if (!me && !S.changingMe && S.viewOnly===g.id){
+    who = `<div class="viewonly"><span>Stai guardando i conti senza un nome.</span><button class="btn small" data-act="changeMe">Scegli chi sei</button></div>`;
+  } else if (!me){
+    // Primo accesso dal link: prima di tutto, chi sei
+    who = `<div class="pick"><div><div class="eyebrow">${S.changingMe?"Cambia persona":"Prima di iniziare"}</div><h2>Chi sei?</h2>
+      <p class="muted">Tocca il tuo nome: vedrai subito quanto devi o ti devono. Niente account.</p></div>
+      <div class="picklist">${g.members.map(m=>`<button class="pickrow" data-act="me" data-id="${esc(m.id)}">${avatar(g,m.id)}<span>${esc(m.name)}</span>${claimed.has(m.id)?`<small>già scelto</small>`:""}</button>`).join("")}</div>
+      ${S.changingMe ? `<button class="btn ghost small" data-act="cancelMe" style="align-self:flex-start">Annulla</button>`
+        : `<button class="btn ghost small" data-act="viewOnly" style="align-self:center">Non ci sono: guardo solo i conti</button>`}</div>`;
   } else {
     const v = bal[me]||0;
     const lbl = v>0 ? "Ti devono" : v<0 ? "Devi dare" : "Sei in pari";
-    const apart = settlesApart(g), card = CARDS.find(c=>c[0]===cardOf(g,me));
-    const cardLink = apart && store.canWrite ? `<br><button class="linkbtn" data-act="cardMe">${card ? `La tua carta: ${esc(card[1].replace(/ \(.*/,""))}` : "Con che carta paghi?"}</button>` : "";
-    meCard = withCur(apart ? SETTLE : CUR, ()=>`<div class="me"><div><div class="eyebrow">${avatar(g,me,"mini")} ${esc(memberName(g,me))} · ${lbl}</div><div class="big ${v>0?"pos":v<0?"neg":""}">${money(Math.abs(v))}</div></div>
-      <div class="hint">${nextPayer ? (nextPayer[0]===me ? `La prossima spesa <b>tocca a te</b>` : `La prossima spesa tocca a <b>${esc(memberName(g,nextPayer[0]))}</b>`) : "Nessuno è in debito"}<br><button class="linkbtn" data-act="changeMe">Non sei ${esc(memberName(g,me))}? Cambia</button>${store.canWrite?`<br><button class="linkbtn" data-act="payMe">${payOf(g,me)?"I tuoi metodi di pagamento":"Come vuoi essere pagato?"}</button>`:""}${cardLink}</div></div>`);
+    const apart = settlesApart(g);
+    meCard = withCur(apart ? SETTLE : CUR, ()=>`<div class="me2">
+      <button class="meav" data-act="changeMe" aria-label="Sei ${esc(memberName(g,me))}. Cambia persona">${avatar(g,me)}<span>${esc(memberName(g,me).split(/\s+/)[0])} ▾</span></button>
+      <div class="mid"><div class="eyebrow">${lbl}</div><div class="big ${v>0?"pos":v<0?"neg":""}">${money(Math.abs(v))}</div>
+        <div class="nx">${nextPayer ? (nextPayer[0]===me ? `La prossima spesa <b>tocca a te</b>` : `La prossima spesa tocca a <b>${esc(memberName(g,nextPayer[0]))}</b>`) : "Nessuno è in debito"}</div></div>
+      <button class="go" data-act="tab" data-id="saldi">Saldi<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>`);
   }
 
   const quick = store.canWrite && me ? `<form class="quick" id="quickForm" autocomplete="off">
-      <div class="bar"><input id="quickIn" placeholder="Es. Pizza 48 Luca" value="${esc(S.quick)}" aria-label="Aggiunta veloce"><button class="btn ghost small" type="button" data-act="newExp">Dettagli</button><button class="btn primary small" type="submit" id="quickGo">Aggiungi</button></div>
+      <div class="bar"><input id="quickIn" placeholder="Es. Pizza 48 ${esc((g.members.find(m=>m.id!==me)||{name:"Luca"}).name.split(/\s+/)[0])}" value="${esc(S.quick)}" aria-label="Aggiunta veloce"><button class="btn ghost small" type="button" data-act="newExp">Dettagli</button><button class="btn primary small" type="submit" id="quickGo">Aggiungi</button></div>
       <div class="preview" id="quickPrev">${quickPreview(g)}</div></form>` : "";
 
-  const tabs = `<div class="tabs" role="tablist">${[["spese","Spese"],["saldi","Saldi"],["stat","Statistiche"]].map(([k,l])=>`<button role="tab" data-act="tab" data-id="${k}" aria-selected="${S.tab===k}">${l}</button>`).join("")}</div>`;
+  const IC = {
+    spese:`<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>`,
+    saldi:`<path d="M7 7h12l-3-3M17 17H5l3 3"/>`,
+    stat:`<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>` };
+  const bnav = `<nav class="bnav" aria-label="Sezioni del gruppo"><div class="tb" role="tablist">${[["spese","Spese"],["saldi","Saldi"],["stat","Statistiche"]].map(([k,l])=>
+      `<button role="tab" data-act="tab" data-id="${k}" aria-selected="${S.tab===k}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>${l}</button>`).join("")}</div>
+    ${store.canWrite && me?`<button class="plus" data-act="newExp" aria-label="Nuova spesa con i dettagli"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`:""}</nav>`;
 
   return `<div class="ghead">
-      <div class="titleline"><div class="eyebrow">${g.example?"Gruppo di esempio":"Gruppo"}</div><h1>${esc(g.name)}</h1>
-        <div class="meta"><span class="num">${money(total)}</span> spesi · ${real.length} ${real.length===1?"spesa":"spese"} · ${g.members.length} persone</div>
-        <div class="row gacts"><button class="btn small primary" data-act="invite">Invita</button>${store.canWrite?`<button class="btn small" data-act="editGroup">Modifica</button>`:""}</div></div>
+      <div class="gtop">
+        <button class="back" data-act="home" aria-label="I tuoi gruppi"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="ttl">${g.example?`<div class="eyebrow">Gruppo di esempio</div>`:""}<h1>${esc(g.name)}</h1>
+          <div class="gmeta"><span class="num">${money(total)}</span> · ${real.length} ${real.length===1?"spesa":"spese"} · ${g.members.length} persone</div></div>
+        <button class="ib primary" data-act="invite" aria-label="Invita nel gruppo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></button>
+        ${store.canWrite?`<button class="ib" data-act="editGroup" aria-label="Modifica il gruppo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>`:""}
+      </div>
       ${who}${meCard}${quick}
     </div>
-    ${tabs}
     <div class="panels">
       <div class="panel" data-hidden="${S.tab!=="spese"}">${renderLedger(g, exps, me)}</div>
       <div class="side">
@@ -971,7 +1068,7 @@ function renderGroup(g){
         <div class="panel" data-hidden="${S.tab!=="stat"}">${renderStats(g, real, total)}</div>
       </div>
     </div>
-    ${store.canWrite && me?`<button class="btn primary fab" data-act="newExp">+ Spesa</button>`:""}`;
+    ${bnav}`;
 }
 
 function quickPreview(g){
@@ -1005,7 +1102,7 @@ function renderLedger(g, exps, me){
     if (e.kind==="settle"){
       const to = Object.keys(e.parts||{})[0];
       html += swipeWrap(g, e, `<button class="exp settle" data-act="editExp" data-id="${esc(e.id)}"><div class="day"><b>${day}</b><span>${mon}</span></div>
-        <div class="what"><div class="t">${esc(memberName(g,e.payer))} ha dato a ${esc(memberName(g,to))}</div><div class="s">Pagamento registrato</div></div>
+        <div class="what"><div class="t">${esc(memberName(g,e.payer))} ha dato ${esc(aD(memberName(g,to)))}</div><div class="s">Pagamento registrato</div></div>
         <div class="amt"><div class="a">${fmtIn(e.cur||curOf(g), e.amount)}</div></div></button>`);
       continue;
     }
@@ -1030,7 +1127,7 @@ function renderLedger(g, exps, me){
     const eurL = !settlesApart(g) ? "" : e.eur>0 ? `<div class="m zero" title="${esc(e.fx ? FX_SRC[e.fx.src]||"" : "")}">${e.fx && e.fx.src==="bank" ? "" : "≈ "}${fmtIn(SETTLE, e.eur)}</div>` : `<div class="m zero">euro da calcolare</div>`;
     const modeL = e.mode==="equal" ? (n===g.members.length?"tutti":`${n} su ${g.members.length}`) : e.mode==="exact" ? "importi esatti" : e.mode==="percent" ? "a percentuale" : "a quote";
     html += swipeWrap(g, e, `<button class="exp" data-act="editExp" data-id="${esc(e.id)}"><div class="day"><b>${day}</b><span>${mon}</span></div>
-      <div class="what"><div class="t">${esc(e.title)}</div><div class="s"><i class="dot" style="background:${c.c}"></i>${esc(memberName(g,e.payer))} ha pagato${settlesApart(g) ? viaLabel(viaOf(e)) : ""} · ${modeL}${e.addedBy && e.addedBy!==e.payer ? ` · inserita da ${esc(memberName(g,e.addedBy))}` : ""}</div>${progress}</div>
+      <div class="what"><div class="t">${esc(e.title)}</div><div class="s"><i class="dot" style="background:${c.c}"></i><span class="st">${e.payer===me?"Hai pagato tu":`${esc(memberName(g,e.payer))} ha pagato`}${settlesApart(g) ? viaLabel(viaOf(e)) : ""} · ${modeL}${e.addedBy && e.addedBy!==e.payer ? ` · inserita da ${esc(memberName(g,e.addedBy))}` : ""}</span></div>${progress}</div>
       <div class="amt"><div class="a">${money(e.amount)}</div>${eurL}${mine}</div></button>`);
   }
   return html + `</div>`;
@@ -1047,14 +1144,26 @@ function renderBalances(g, bal, plan){
     return `<div class="name">${avatar(g,m.id)}<span>${esc(m.name)}</span></div>${track}`;
   }).join("");
   const naive = g.members.filter(m=>(bal[m.id]||0)<0).length * g.members.filter(m=>(bal[m.id]||0)>0).length;
-  const receipt = plan.length ? `<div class="receipt"><div class="head"><h2>Per chiudere i conti</h2><span class="num">${plan.length} ${plan.length===1?"pagamento":"pagamenti"}</span></div>
-      ${plan.map((t,i)=>`<div class="tx${t.from===me?" mine":""}"><div class="who2">${avatar(g,t.from)}${t.from===me?"<b>Tu</b>":esc(memberName(g,t.from))}<span class="arrow">→</span>${avatar(g,t.to)}${t.to===me?"<b>Tu</b>":esc(memberName(g,t.to))}</div><span class="num">${money(t.amt)}</span>
+  const nm = id => id===me ? "<b>Tu</b>" : esc(memberName(g,id));
+  const CHK = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>`;
+  const COPY = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>`;
+  // In cima i pagamenti che riguardano te; per quelli degli altri basta un tocco sulla spunta
+  const order = plan.map((t,i)=>[t,i]).sort((a,b)=>((b[0].from===me||b[0].to===me)?1:0)-((a[0].from===me||a[0].to===me)?1:0));
+  const receipt = plan.length ? `<div class="receipt"><div class="head"><h2>Per chiudere i conti</h2><span class="num">${plan.length} ${plan.length===1?"pagamento":"pagamenti"}${naive>plan.length?`, non ${naive}`:""}</span></div>
+      ${order.map(([t,i])=>{ const mine = !!me && (t.from===me || t.to===me);
+        return `<div class="tx${mine ? ` mine ${t.to===me?"get":"pay"}` : store.canWrite ? " oth" : ""}"><div class="who2">${avatar(g,t.from)}${nm(t.from)}<span class="arrow">→</span>${avatar(g,t.to)}${nm(t.to)}</div><span class="num">${money(t.amt)}</span>
+        ${!mine && store.canWrite ? `<button class="chk" data-act="settle" data-i="${i}" aria-label="Segna come pagato: ${esc(memberName(g,t.from))} ${esc(aD(memberName(g,t.to)))}" title="Segna come pagato">${CHK}</button>` : ""}
         ${payBlock(g, t, me)}
-        ${store.canWrite?`<div class="act"><button class="btn small" data-act="settle" data-i="${i}">Segna come pagato</button></div>`:""}</div>`).join("")}
-      <div class="foot"><span class="muted" style="font-size:12.5px">${naive>plan.length?`Semplificato: ${plan.length} invece di ${naive}`:"Il percorso più corto"}</span><span class="row" style="gap:6px"><button class="btn ghost small" data-act="copy">Copia</button><button class="btn small wa" data-act="wa">Manda su WhatsApp</button></span></div></div>`
-    : `<div class="receipt"><div class="head"><h2>Per chiudere i conti</h2></div><div class="square">Siete in pari. Nessun pagamento da fare.</div>${Object.keys(bal).length && S.exps.some(e=>e.kind!=="settle") ? `<div class="foot"><span></span><button class="btn small wa" data-act="wa">Manda su WhatsApp</button></div>` : ""}</div>`;
-  const fxNote = settlesApart(g) ? `<p class="muted" style="margin:0 0 10px;font-size:12.5px">In euro: ogni spesa in ${esc(curName(curOf(g)))} conta per quanto è costata a chi l'ha pagata: al cambio del circuito con cui ha pagato, o BCE per contanti e altre carte.</p>` : "";
-  return `<div class="card"><h2>Saldi <span class="muted" style="font-size:12.5px;font-family:var(--f-body);font-weight:500">a sinistra chi deve, a destra chi riceve</span></h2>${fxNote}<div class="bal">${rows}</div></div>${receipt}`;
+        ${mine && store.canWrite ? `<div class="act"><button class="btn small" data-act="settle" data-i="${i}">${t.to===me?"Li ho ricevuti":"Segna come pagato"}</button></div>` : ""}</div>`; }).join("")}
+      <div class="foot"><button class="btn wa wide" data-act="wa">Manda il recap su WhatsApp</button><button class="btn iconbtn" data-act="copy" aria-label="Copia il recap" style="width:46px;height:46px">${COPY}</button></div></div>`
+    : `<div class="receipt"><div class="head"><h2>Per chiudere i conti</h2></div><div class="square">Siete in pari. Nessun pagamento da fare.</div>${Object.keys(bal).length && S.exps.some(e=>e.kind!=="settle") ? `<div class="foot"><button class="btn wa wide" data-act="wa">Manda il recap su WhatsApp</button></div>` : ""}</div>`;
+  // Come ti pagano gli altri (e con che carta paghi tu, nei gruppi in valuta estera): stava nella scheda del saldo, ora qui
+  const apart = settlesApart(g), card = me && CARDS.find(c=>c[0]===cardOf(g,me)), myPay = me && payOf(g, me);
+  const myCard = me && store.canWrite ? `<div class="card" style="gap:6px"><h2 style="font-size:16px">Come ti pagano</h2>
+      <p class="muted" style="margin:0;font-size:13.5px">${myPay ? esc(payNames(myPay)) : "Aggiungi Satispay, PayPal o IBAN: chi ti deve dei soldi trova qui il pulsante con l'importo già scritto."}</p>
+      <div class="row" style="gap:14px"><button class="linkbtn" data-act="payMe" style="font-size:14px;min-height:36px">${myPay ? "Cambia i tuoi metodi" : "Aggiungi i tuoi metodi"}</button>${apart ? `<button class="linkbtn" data-act="cardMe" style="font-size:14px;min-height:36px">${card ? `La tua carta: ${esc(card[1].replace(/ \(.*/,""))}` : "Con che carta paghi?"}</button>` : ""}</div></div>` : "";
+  const fxNote = apart ? `<p class="muted" style="margin:0 0 10px;font-size:12.5px">In euro: ogni spesa in ${esc(curName(curOf(g)))} conta per quanto è costata a chi l'ha pagata: al cambio del circuito con cui ha pagato, o BCE per contanti e altre carte.</p>` : "";
+  return `${receipt}${myCard}<div class="card"><h2>Saldi <span class="muted" style="font-size:12.5px;font-family:var(--f-body);font-weight:500">a sinistra chi deve, a destra chi riceve</span></h2>${fxNote}<div class="bal">${rows}</div></div>`;
 }
 
 // Recap da mandare nella chat del gruppo: totale, pagamenti per chiudere, link di pagamento e del gruppo.
@@ -1151,6 +1260,20 @@ function aboutSheet(){
   });
 }
 
+// Spesa che non puoi modificare: la si legge, con la tua parte e il modo di pagarla, invece di un modulo bloccato
+function readSummary(g, e, me){
+  const n = Object.keys(sharesOf(e, g.members)).length, c = catOf(e.cat);
+  const modeL = e.mode==="equal" ? (n===g.members.length?"diviso tra tutti":`diviso tra ${n}`) : e.mode==="exact" ? "importi esatti" : e.mode==="percent" ? "a percentuale" : "a quote";
+  const d = e.date||"", day = d ? `${+d.slice(8,10)} ${(MONTHS_L[+d.slice(5,7)-1]||"").toLowerCase()}` : "";
+  const mine = me && me!==e.payer ? receivedOf(e, g.members).rows.find(r=>r.id===me) : null;
+  const pay = mine && !mine.done && mine.left>0
+    ? `<div class="myshare"><div class="lrow"><span>La tua parte</span><span class="num">${money(mine.left)}</span></div>
+        ${settlesApart(g) ? "" : payBlock(g, {from:me, to:e.payer, amt:mine.left}, me)}</div>` : "";
+  return `<div class="esum"><span class="muted" style="font-size:12.5px;display:inline-flex;align-items:center;gap:6px"><i class="dot" style="background:${c.c}"></i>${esc(c.l)}${day?` · ${esc(day)}`:""}</span>
+    <h3>${esc(e.title)}</h3><div class="big">${money(e.amount)}</div>
+    <div style="display:flex;align-items:center;gap:6px;font-size:14px">${avatar(g,e.payer,"mini")} Ha pagato ${esc(memberName(g,e.payer))} · ${modeL}</div></div>${pay}`;
+}
+
 function expenseSheet(g, existing, prefill){
   const me = getMe(g.id);
   const e = existing ? JSON.parse(JSON.stringify(existing)) : {
@@ -1175,19 +1298,24 @@ function expenseSheet(g, existing, prefill){
   const settleTo = isSettle ? Object.keys(e.parts)[0] : null;
 
   const html = `<div class="sh"><h2>${isSettle?"Pagamento":!editable?"Spesa":existing?"Modifica spesa":"Nuova spesa"}</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
-    ${isSettle ? `<p class="muted" style="margin:0">${esc(memberName(g,e.payer))} ha dato <span class="num">${fmtIn(e.cur||curOf(g), e.amount)}</span> a ${esc(memberName(g,settleTo))} il ${esc(e.date)}.</p>` : `
+    ${isSettle ? `<p class="muted" style="margin:0">${esc(memberName(g,e.payer))} ha dato <span class="num">${fmtIn(e.cur||curOf(g), e.amount)}</span> ${esc(aD(memberName(g,settleTo)))} il ${esc(e.date)}.</p>` : `
+    ${!editable ? readSummary(g, e, me) : ""}
     ${existing ? `<div class="rcv" id="f-rcv"></div>` : ""}
-    <div class="field"><label for="f-title">Descrizione</label><input class="inp" id="f-title" value="${esc(e.title)}" placeholder="Es. Cena in trattoria"></div>
-    <div class="grid2"><div class="field"><label for="f-amount">Importo</label><input class="inp amount" id="f-amount" inputmode="decimal" value="${e.amount?centsToInput(e.amount):""}" placeholder="${centsToInput(0)}"></div>
-      <div class="field"><label for="f-payer">Ha pagato</label><select class="inp" id="f-payer">${g.members.map(m=>`<option value="${esc(m.id)}"${m.id===e.payer?" selected":""}>${esc(m.name)}</option>`).join("")}</select></div></div>
+    <div class="ef" style="display:flex;flex-direction:column;gap:14px"${editable?"":" hidden"}>
+    <div class="amtbig"><label for="f-amount">Quanto</label><div class="r"><input id="f-amount" inputmode="decimal" value="${e.amount?centsToInput(e.amount):""}" placeholder="${centsToInput(0)}" autocomplete="off"><span class="cur">${esc(SYM)}</span></div></div>
+    <div class="field"><label for="f-title">Per cosa</label><input class="inp" id="f-title" value="${esc(e.title)}" placeholder="Es. Cena in trattoria"></div>
+    <div class="field"><span class="flabel" id="f-payerl">Ha pagato</span><div class="chips" role="group" aria-labelledby="f-payerl">${g.members.map(m=>`<button type="button" class="pchip" data-payer="${esc(m.id)}" aria-pressed="${m.id===e.payer}">${avatar(g,m.id)}${m.id===me?"Tu":esc(m.name)}</button>`).join("")}</div>
+      <input type="hidden" id="f-payer" value="${esc(e.payer)}"></div>
     ${apart ? `<div class="field"><span class="flabel">Pagato con</span><div class="seg" id="f-paid" style="flex-wrap:wrap">${VIAS.map(([k,l])=>`<button type="button" data-paid="${k}" aria-pressed="false">${l}</button>`).join("")}</div></div>
     <div class="field"><label for="f-eur">In euro</label><input class="inp amount" id="f-eur" inputmode="decimal" placeholder="—" value="${e.eur>0 ? withCur(SETTLE, ()=>centsToInput(e.eur)) : ""}">
       <span class="muted" id="f-eurn" style="font-size:12.5px"></span></div>` : ""}
     <div class="grid2"><div class="field"><label for="f-date">Data</label><input class="inp" type="date" id="f-date" value="${esc(e.date)}"></div>
       <div class="field"><label for="f-cat">Categoria</label><select class="inp" id="f-cat">${CATS.map(c=>`<option value="${c.k}"${c.k===e.cat?" selected":""}>${c.l}</option>`).join("")}</select></div></div>
-    <div class="field"><span class="flabel">Come dividere</span><div class="seg" id="f-mode">${[["equal","Uguale"],["exact","Importi"],["percent","Percentuali"],["shares","Quote"]].map(([k,l])=>`<button type="button" data-mode="${k}" aria-pressed="${k===mode}">${l}</button>`).join("")}</div></div>
+    <div class="field"><span class="flabel">Diviso tra</span>
+      <div class="seg" id="f-mode"${mode==="equal"?" hidden":""}>${[["equal","Uguale"],["exact","Importi"],["percent","Percentuali"],["shares","Quote"]].map(([k,l])=>`<button type="button" data-mode="${k}" aria-pressed="${k===mode}">${l}</button>`).join("")}</div></div>
     <div class="split" id="f-split"></div>
-    <div class="status" id="f-status"${editable?"":" hidden"}></div>`}
+    <div class="splitline"><span class="status" id="f-status" style="flex:1"></span><button type="button" class="linkbtn" id="f-more" style="font-size:13.5px;min-height:36px;margin:0"${mode==="equal"?"":" hidden"}>Dividi diversamente</button></div>
+    </div>`}
     ${lockNote}
     <div class="actions">${existing && editable?`<button class="btn danger" data-del>Elimina</button>`:"<span></span>"}
       <div class="row">${!editable?`<button class="btn" data-x>Chiudi</button>`:isSettle?"":`<button class="btn" data-x>Annulla</button><button class="btn primary" data-save>${existing?"Salva":"Aggiungi spesa"}</button>`}</div></div>`;
@@ -1225,6 +1353,17 @@ function expenseSheet(g, existing, prefill){
       return {amount, parts, ok, msg, sh};
     }
     function drawSplit(){
+      // In parti uguali: un pulsante per persona e "Tutti"; negli altri modi la tabella con gli importi
+      if (mode==="equal"){
+        split.className = "chips";
+        const allOn = g.members.every(m=>W.equal[m.id]);
+        split.innerHTML = `<button type="button" class="schip all" data-all aria-pressed="${allOn}">Tutti</button>` + g.members.map(m=>
+          `<button type="button" class="schip" data-m="${esc(m.id)}" aria-pressed="${!!W.equal[m.id]}">${W.equal[m.id]?"✓ ":""}${m.id===me?"Tu":esc(m.name)}</button>`).join("");
+        split.querySelector("[data-all]").onclick = ()=>{ const on = !g.members.every(m=>W.equal[m.id]); g.members.forEach(m=>W.equal[m.id]= on?1:0); drawSplit(); };
+        split.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{ W.equal[b.dataset.m] = W.equal[b.dataset.m]?0:1; drawSplit(); });
+        refresh(); return;
+      }
+      split.className = "split";
       split.innerHTML = g.members.map(m=>{
         let ctl;
         if (mode==="equal") ctl = `<input type="checkbox" id="sp-${esc(m.id)}" data-m="${esc(m.id)}" ${W.equal[m.id]?"checked":""} aria-label="Includi ${esc(m.name)}">`;
@@ -1240,10 +1379,17 @@ function expenseSheet(g, existing, prefill){
       const r = compute();
       g.members.forEach(m=>{ const el = split.querySelector(`[data-res="${CSS.escape(m.id)}"]`); if (el) el.textContent = r.sh[m.id] ? money(r.sh[m.id]) : "—"; });
       status.className = "status" + (r.ok ? " ok" : (r.msg && curAmt()>0 ? " bad":""));
-      status.textContent = r.ok ? (mode==="equal" ? `${Object.keys(r.parts).length} ${Object.keys(r.parts).length===1?"persona":"persone"}, ${money(Math.floor(r.amount/Object.keys(r.parts).length))} a testa circa.` : r.msg) : r.msg;
-      if (save) save.disabled = !(r.ok && $("#f-title",root).value.trim());
+      const np = Object.keys(r.parts).length;
+      status.textContent = r.ok ? (mode==="equal" ? (np===1 ? `Tutta di una persona: ${money(r.amount)}.` : `${np} parti da ${money(Math.floor(r.amount/np))} circa.`) : r.msg) : r.msg;
+      if (save){ save.disabled = !(r.ok && $("#f-title",root).value.trim());
+        if (!existing) save.textContent = r.amount>0 ? `Aggiungi ${money(r.amount)}` : "Aggiungi spesa"; }
     }
     root.querySelectorAll("#f-mode button").forEach(b=>b.onclick=()=>{ mode=b.dataset.mode; root.querySelectorAll("#f-mode button").forEach(x=>x.setAttribute("aria-pressed", x===b)); drawSplit(); });
+    const more = $("#f-more",root);
+    if (more) more.onclick = ()=>{ $("#f-mode",root).hidden = false; more.hidden = true; };
+    // Chi ha pagato: pulsanti al posto della tendina; il valore resta in #f-payer, con l'evento change come prima
+    root.querySelectorAll("[data-payer]").forEach(b=>b.onclick=()=>{ const p = $("#f-payer",root); if (p.value===b.dataset.payer) return;
+      p.value = b.dataset.payer; root.querySelectorAll("[data-payer]").forEach(x=>x.setAttribute("aria-pressed", x===b)); p.dispatchEvent(new Event("change")); });
     amtEl.addEventListener("input", refresh); $("#f-title",root).addEventListener("input", refresh);
     // Euro: stima col cambio della carta di chi paga, finché non si scrive l'addebito vero
     const eurEl = $("#f-eur",root), eurN = $("#f-eurn",root);
@@ -1281,7 +1427,7 @@ function expenseSheet(g, existing, prefill){
       const sel=$("#f-cat",root); if (sel.value==="altro"){ const w=$("#f-title",root).value.toLowerCase().split(/\s+/); const c=CATS.find(c=>c.w.some(x=>w.includes(x))); if(c) sel.value=c.k; } });
     drawSplit();
     if (!editable){ root.querySelectorAll("input, select, #f-mode button").forEach(x=>x.disabled=true); return; }
-    if (!existing) setTimeout(()=>{ (prefill&&prefill.title ? amtEl : $("#f-title",root)).focus(); }, 30);
+    if (!existing) setTimeout(()=>{ (prefill && prefill.amount>0 && !prefill.title ? $("#f-title",root) : amtEl).focus(); }, 30);
     save.onclick = async ()=>{
       const r = compute(); if (!r.ok) return;
       let out = {...e, ...(apart && via ? {via} : {}), title:$("#f-title",root).value.trim(), amount:r.amount, payer:$("#f-payer",root).value, date:$("#f-date",root).value||today(), cat:$("#f-cat",root).value, mode, parts:r.parts};
@@ -1326,7 +1472,7 @@ function drawReceived(g, e, el){
     <div class="rsum num"><span class="pos">ricevuti ${money(rc.got)}</span><span class="${rc.left?"neg":"muted"}">${rc.left?`mancano ${money(rc.left)}`:"tutto ricevuto"}</span></div>
     <div class="rlist">${rows}</div>
     ${canMark && missing.length>1 ? `<button type="button" class="btn small" data-rcv-all>Segna tutte ricevute</button>` : ""}
-    ${canMark || e.payer===me ? "" : `<p class="muted rnote">Le quote le segna ${esc(memberName(g,e.payer))}, che ha pagato.${me && me!==e.payer && missing.some(r=>r.id===me) ? " Se gli hai già dato i soldi, diglielo." : ""}</p>`}`;
+    ${canMark || e.payer===me ? "" : `<p class="muted rnote">Le quote le segna ${esc(memberName(g,e.payer))}, che ha pagato.${me && me!==e.payer && missing.some(r=>r.id===me) ? ` Se hai già pagato, avvisa ${esc(memberName(g,e.payer))}.` : ""}</p>`}`;
   if (!canMark) return;
   const setGot = (id, amt) => { e.got = {...(e.got||{})}; if (amt==null) delete e.got[id]; else e.got[id] = { a:amt, at:today() }; };
   const redraw = () => { if (el.isConnected) drawReceived(g, e, el); };
@@ -1656,11 +1802,14 @@ function inviteSheet(g){
     <p class="muted" style="margin:0">${g.private
       ? "Il gruppo è privato: per entrare servono il link e la password. Manda la password a parte, non nello stesso messaggio."
       : "Chi ha questo link può vedere e modificare il gruppo, senza registrarsi. Mandalo solo a chi ne fa parte."}</p>
+    <a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener noreferrer" style="min-height:50px;font-size:15.5px;text-decoration:none">Manda su WhatsApp</a>
+    <div class="grid2"><button class="btn" data-copy="inv-msg">Copia il messaggio</button>${navigator.share?`<button class="btn" data-share>Altre app…</button>`:`<button class="btn" data-copy="inv-link">Copia solo il link</button>`}</div>
     <div class="field"><span class="flabel">Messaggio per il gruppo</span><textarea class="inp" id="inv-msg" rows="4" readonly>${esc(msg)}</textarea>
-      <div class="row"><button class="btn primary small" data-copy="inv-msg">Copia messaggio</button><button class="btn small" data-copy="inv-link">Copia solo il link</button></div>
       <input class="inp" id="inv-link" value="${esc(link)}" readonly aria-label="Link del gruppo" style="font-size:13px;font-family:var(--f-num)"></div>`;
   openSheet(html, root=>{
     root.querySelector("[data-x]").onclick = closeSheet;
+    const sh = root.querySelector("[data-share]");
+    if (sh) sh.onclick = async ()=>{ try { await navigator.share({ title:`Pari · ${g.name}`, text:msg }); } catch(err){} };
     root.querySelectorAll("[data-copy]").forEach(b=>b.onclick = async ()=>{
       const el = $("#"+b.dataset.copy, root);
       try { await navigator.clipboard.writeText(el.value); toast("Copiato"); }
@@ -1801,8 +1950,9 @@ document.addEventListener("click", async ev=>{
     try { await store.saveGroup(eg); for (const e of exps) await store.saveExpense(eg.id, e); openGroup(eg.id); }
     catch(err){ t.disabled=false; toast("Non sono riuscito a creare l'esempio. Riprova."); }
   }
-  else if (act==="tab"){ S.tab = t.dataset.id; render(); }
-  else if (act==="me" && g){ S.changingMe=false; pickMe(g, t.dataset.id); }
+  else if (act==="tab"){ S.tab = t.dataset.id; render(); if (innerWidth<900) window.scrollTo(0,0); }
+  else if (act==="viewOnly" && g){ S.viewOnly = g.id; render(); }
+  else if (act==="me" && g){ S.changingMe=false; S.viewOnly=null; pickMe(g, t.dataset.id); }
   else if (act==="changeMe" && g){ S.changingMe=true; render(); }
   else if (act==="cancelMe" && g){ S.changingMe=false; render(); }
   else if (act==="invite" && g) inviteSheet(g);
