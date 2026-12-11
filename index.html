@@ -2050,7 +2050,9 @@ const pushOf = gid => lsGet("pari.push."+gid); // id del membro per cui sono att
 const pushSynced = new Set();
 let pushKeyP = null;
 function vapidKey(){
+  // Funzione non pubblicata o senza chiavi: Supabase risponde 404/503, spesso senza CORS, quindi anche l'errore di rete vale "spenta"
   return pushKeyP = pushKeyP || fetch(PUSH_FN, { headers:{ apikey:SUPABASE_KEY } })
+    .catch(()=>Promise.reject(new Error("push_off")))
     .then(r=>r.ok ? r.json() : Promise.reject(new Error("push_off")))
     .then(j=>{ const s = String(j.publicKey||"").replace(/-/g,"+").replace(/_/g,"/"); const b = atob(s + "=".repeat((4 - s.length%4)%4));
       return Uint8Array.from(b, c=>c.charCodeAt(0)); })
@@ -2132,7 +2134,12 @@ function pushSheet(g, mid){
       } catch(err){
         if (Notification.permission==="denied") fail("Hai bloccato le notifiche: riattivale dalle impostazioni del browser.");
         else if (/push_off/.test(String(err && err.message))) fail("Le notifiche non sono ancora attive su Pari. Riprova più tardi.");
-        else if (!handleWriteError(err)) fail("Non sono riuscito ad attivarle. Riprova.");
+        else if (err && err.code==="PGRST202") fail("Il database di Pari non è ancora pronto per le notifiche. Riprova più tardi.");
+        else if (!handleWriteError(err)){
+          console.error("Notifiche:", err);
+          const why = err && (err.code || err.name) ? ` (${err.code || err.name})` : "";
+          fail(`Non sono riuscito ad attivarle${why}. Riprova.`);
+        }
       }
     };
   });
