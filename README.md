@@ -23,7 +23,9 @@ supabase/migrations/20261126000000_received.sql   quote ricevute nella scheda di
 supabase/migrations/20261126010000_pay.sql        metodi di pagamento preferiti di ogni membro
 supabase/migrations/20261205000000_currency.sql   valuta del gruppo (euro, won, yen…)
 supabase/migrations/20261211000000_avatar.sql     avatar del profilo: ognuno cambia solo il suo
+supabase/migrations/20261211010000_push.sql       iscrizioni alle notifiche push
 supabase/functions/pari-fx/index.ts         cambio Mastercard/Visa per i gruppi in valuta estera
+supabase/functions/pari-push/index.ts       notifiche push quando qualcuno aggiunge una spesa
 supabase/zanego.local.sql                   ricrea "Zanego ott 26" (NON va su GitHub)
 ```
 
@@ -102,6 +104,20 @@ Il cambio dei circuiti passa dalla funzione `supabase/functions/pari-fx`. Legge 
 3. Nelle impostazioni della funzione **disattiva la verifica JWT** (la chiave pubblicabile non è un JWT). Con la CLI: `supabase functions deploy pari-fx --no-verify-jwt`.
 4. Prova: `https://<progetto>.supabase.co/functions/v1/pari-fx?src=mc&from=KRW&to=EUR&date=2026-12-04` deve rispondere `{"rate":…,"src":"mc",…}`. Un 502 vuol dire che il circuito ha rifiutato la richiesta: i log della funzione dicono perché.
 
+## Notifiche push
+
+Ognuno le attiva dal suo profilo nel gruppo (**Avvisami delle spese**, sotto il saldo), su ogni dispositivo. Quando qualcuno aggiunge una spesa arriva un avviso a chi l'ha pagata e a chi la divide, con la sua parte; chi l'ha inserita non riceve niente. I pagamenti di chiusura e le modifiche alle spese non mandano avvisi. Su iPhone e iPad funzionano solo nell'app installata sulla schermata Home (iOS 16.4 o successivo).
+
+La pagina, dopo aver salvato una spesa nuova, chiama la funzione `pari-push`. La funzione rilegge la spesa dal database e la notifica solo se è stata creata negli ultimi 10 minuti, una volta sola: chi chiama la funzione non può inventare avvisi né ripeterli. Per attivarla:
+
+1. Esegui `supabase/migrations/20261211010000_push.sql` nel SQL Editor (o `supabase db push`).
+2. Genera le chiavi VAPID sul tuo computer: `npx web-push generate-vapid-keys`.
+3. Supabase → **Edge Functions → Secrets**: aggiungi `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY` con le due chiavi, e `VAPID_SUBJECT` con `mailto:` seguito dalla tua email. La chiave privata resta solo lì: non va nel repository.
+4. Nuova funzione `pari-push`: incolla `supabase/functions/pari-push/index.ts`, pubblica e **disattiva la verifica JWT**. Con la CLI: `supabase functions deploy pari-push --no-verify-jwt`.
+5. Prova: `https://<progetto>.supabase.co/functions/v1/pari-push` deve rispondere `{"publicKey":"…"}`. Un 503 vuol dire che mancano i segreti.
+
+Finché la funzione non risponde, il pulsante nell'app dice che le notifiche non sono ancora attive. Se cambi le chiavi VAPID, le iscrizioni vecchie smettono di funzionare: ognuno deve riattivarle.
+
 ## Da sapere
 
 - **Pausa per inattività.** Sul piano gratuito Supabase mette in pausa un progetto dopo circa una settimana senza richieste. Si riattiva dalla dashboard con **Restore**, senza perdere dati.
@@ -145,6 +161,8 @@ Il layout di prima (schede in alto, bottone "+ Spesa" flottante, scheda spesa co
 | `pari_mark_received(p_group, p_id, p_member, p_amount, p_token)` | segna la quota di `p_member` come ridata a chi ha pagato la spesa (`p_amount` in centesimi) o la toglie (`p_amount` null); cambia solo `got` nel corpo della spesa. Chi può segnarla (chi ha pagato o l'amministratore) lo decide la pagina |
 | `pari_set_pay(p_group, p_member, p_pay, p_token, p_author, p_admin)` | salva (`p_pay` oggetto con `sat`/`satTel`, `pp`/`ppEmail`, `iban` + `holder`) o toglie (`p_pay` null) i metodi di pagamento di un membro; li cambia solo il dispositivo che li ha scritti o l'amministratore. Si leggono in `pari_get` (`group.pay`), mai in `pari_list` |
 | `pari_claim_admin(p_group, p_admin)` | `{ok: true, token}` se la chiave da amministratore è giusta (token solo per i gruppi privati), altrimenti `{ok: false}` |
+| `pari_push_subscribe(p_group, p_member, p_sub, p_token, p_author)` | iscrive il dispositivo alle notifiche del gruppo per `p_member` (`p_sub` è la `PushSubscription` del browser in JSON); se il dispositivo era già iscritto, cambia solo la persona |
+| `pari_push_unsubscribe(p_group, p_endpoint)` | toglie l'iscrizione del dispositivo dal gruppo (`p_group` null: da tutti i gruppi) |
 | `pari_delete_group(p_group, p_token, p_admin)` | elimina il gruppo e tutte le sue spese; se il gruppo ha un amministratore, serve la sua chiave |
 
 `p_token` serve solo per i gruppi con password: è derivato dalla password e smette di valere quando la password cambia.

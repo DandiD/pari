@@ -858,7 +858,7 @@ const store = {
         }
         const mine = await authorHashOf(gid);
         if (!alive || my!==seq) return;
-        this.full[gid] = d.group; rememberGroup(d.group); this.notifyGroups();
+        this.full[gid] = d.group; rememberGroup(d.group); this.notifyGroups(); syncPush(d.group);
         cb((d.expenses || []).map(({author, ...e})=>({...e, mine: !author || author===mine})));
       } catch(err){ if (alive && my===seq) cb(undefined, "error"); }
     };
@@ -1041,7 +1041,11 @@ function getMe(gid){
   const ls = lsGet("pari.me."+gid);
   return ls && g && g.members.some(m=>m.id===ls) ? ls : null;
 }
-function pickMe(g, mid){ lsSet("pari.me."+g.id, mid); render(); }
+function pickMe(g, mid){
+  lsSet("pari.me."+g.id, mid); render();
+  // Notifiche attive per un'altra persona su questo dispositivo: passano a quella scelta ora
+  if (pushOf(g.id) && pushOf(g.id)!==mid){ pushSynced.delete(g.id); syncPush(g); }
+}
 function handleWriteError(err, fallback){
   const m = String((err && (err.message || err.details)) || "");
   if (/group_not_found/.test(m)){ toast("Questo gruppo non esiste più."); return true; }
@@ -1170,7 +1174,7 @@ function renderGroup(g){
       <div class="meav">${face}<button class="mename" data-act="changeMe" aria-label="Sei ${esc(memberName(g,me))}. Cambia persona">${esc(memberName(g,me).split(/\s+/)[0])} ▾</button></div>
       <div class="mid"><div class="eyebrow">${lbl}</div><div class="big ${v>0?"pos":v<0?"neg":""}">${money(Math.abs(v))}</div>
         <div class="nx">${nextPayer ? (nextPayer[0]===me ? `La prossima spesa <b>tocca a te</b>` : `La prossima spesa tocca a <b>${esc(memberName(g,nextPayer[0]))}</b>`) : "Nessuno è in debito"}</div>
-        ${store.canWrite ? `<div class="melinks"><button class="linkbtn" data-act="payMe">${payOf(g,me) ? "I tuoi metodi di pagamento" : "Come vuoi essere pagato?"}</button>${apart ? `<button class="linkbtn" data-act="cardMe">${(c=>c ? `La tua carta: ${esc(c[1].replace(/ \(.*/,""))}` : "Con che carta paghi?")(CARDS.find(c=>c[0]===cardOf(g,me)))}</button>` : ""}</div>` : ""}</div>
+        ${store.canWrite ? `<div class="melinks"><button class="linkbtn" data-act="payMe">${payOf(g,me) ? "I tuoi metodi di pagamento" : "Come vuoi essere pagato?"}</button>${store.mode==="remote" && PUSH_FN && (pushSupported() || IOS) ? `<button class="linkbtn" data-act="pushMe">${pushOf(g.id)===me ? "Notifiche attive" : "Avvisami delle spese"}</button>` : ""}${apart ? `<button class="linkbtn" data-act="cardMe">${(c=>c ? `La tua carta: ${esc(c[1].replace(/ \(.*/,""))}` : "Con che carta paghi?")(CARDS.find(c=>c[0]===cardOf(g,me)))}</button>` : ""}</div>` : ""}</div>
       <button class="go" data-act="tab" data-id="saldi">Saldi<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>`);
   }
 
@@ -1579,7 +1583,7 @@ function expenseSheet(g, existing, prefill){
       save.disabled = true;
       if (apart && !manual){ const keep = existing && !(existing.fx && existing.fx.src==="bank") ? existing : null;
         if (!keep){ delete out.eur; delete out.fx; } out = await withEur(g, out, keep); }
-      try { await store.saveExpense(g.id, out); closeSheet(); toast(existing?"Spesa aggiornata":"Spesa aggiunta"); S.quick=""; render(); }
+      try { await store.saveExpense(g.id, out); if (!existing && out.kind!=="settle") notifyExpense(g.id, out.id); closeSheet(); toast(existing?"Spesa aggiornata":"Spesa aggiunta"); S.quick=""; render(); }
       catch(err){ if (handleWriteError(err)) { closeSheet(); return; } save.disabled=false; status.className="status bad"; status.textContent = err && err.code==="quota_exceeded" ? "Spazio esaurito: elimina qualche spesa vecchia e riprova." : "Salvataggio non riuscito. Riprova."; }
     };
   });
@@ -2036,6 +2040,107 @@ function iosInstallSheet(){
 }
 if ("serviceWorker" in navigator) window.addEventListener("load", ()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); });
 
+/* ---------- notifiche push ----------
+   Si attivano gruppo per gruppo, su ogni dispositivo, per la persona scelta con "Tu sei".
+   Quando qualcuno aggiunge una spesa, la pagina chiama la funzione Supabase pari-push, che avvisa chi l'ha pagata
+   e chi la divide (tranne chi l'ha inserita). Su iPhone funzionano solo nell'app installata (iOS 16.4 o successivo). */
+const PUSH_FN = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/pari-push` : "";
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const pushOf = gid => lsGet("pari.push."+gid); // id del membro per cui sono attive su questo dispositivo
+const pushSynced = new Set();
+let pushKeyP = null;
+function vapidKey(){
+  return pushKeyP = pushKeyP || fetch(PUSH_FN, { headers:{ apikey:SUPABASE_KEY } })
+    .then(r=>r.ok ? r.json() : Promise.reject(new Error("push_off")))
+    .then(j=>{ const s = String(j.publicKey||"").replace(/-/g,"+").replace(/_/g,"/"); const b = atob(s + "=".repeat((4 - s.length%4)%4));
+      return Uint8Array.from(b, c=>c.charCodeAt(0)); })
+    .catch(err=>{ pushKeyP = null; throw err; });
+}
+async function pushSave(gid, mid, sub){
+  await store.rpc("pari_push_subscribe", { p_group:gid, p_member:mid, p_sub:sub.toJSON(), p_token:tokenOf(gid), p_author:deviceKey() });
+  lsSet("pari.push."+gid, mid);
+}
+async function pushOff(gid){
+  const mid = pushOf(gid); lsSet("pari.push."+gid, null);
+  if (!mid || !pushSupported()) return;
+  const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription();
+  if (!sub) return;
+  try { await store.rpc("pari_push_unsubscribe", { p_group:gid, p_endpoint:sub.endpoint }); } catch(e){}
+  // Nessun altro gruppo con le notifiche su questo dispositivo: via anche l'iscrizione del browser
+  let others = true; try { others = Object.keys(localStorage).some(k=>k.startsWith("pari.push.")); } catch(e){}
+  if (!others) try { await sub.unsubscribe(); } catch(e){}
+}
+// All'apertura del gruppo: rinnova l'iscrizione (il browser a volte la cambia) o la dimentica se il permesso è stato tolto
+async function syncPush(g){
+  const mid = pushOf(g.id);
+  if (!mid || pushSynced.has(g.id) || store.mode!=="remote" || !pushSupported()) return;
+  pushSynced.add(g.id);
+  try {
+    const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+    const me = getMe(g.id) || mid;
+    if (Notification.permission!=="granted" || !sub || !g.members.some(m=>m.id===me)){ lsSet("pari.push."+g.id, null); render(); return; }
+    await pushSave(g.id, me, sub);
+  } catch(e){ if (/invalid_member/.test(String(e && e.message))) lsSet("pari.push."+g.id, null); }
+}
+// Dopo una spesa nuova: chi altro la deve sapere lo decide la funzione, rileggendo la spesa dal database
+function notifyExpense(gid, eid){
+  if (store.mode!=="remote" || !PUSH_FN) return;
+  fetch(PUSH_FN, { method:"POST", keepalive:true, headers:{ apikey:SUPABASE_KEY, "Content-Type":"application/json" },
+    body: JSON.stringify({ group:gid, expense:eid }) }).catch(()=>{});
+}
+function pushSheet(g, mid){
+  const on = pushOf(g.id)===mid, ios = IOS && !standalone(), denied = pushSupported() && Notification.permission==="denied";
+  const body = ios
+    ? `<p class="muted" style="margin:0;font-size:14px">Su iPhone e iPad le notifiche arrivano solo dall'app installata. Aggiungi Pari alla schermata Home, aprilo da lì, entra nel gruppo e attivale.</p>
+       <div class="actions"><span></span><button class="btn primary" data-inst>Come si installa</button></div>`
+    : !pushSupported() && IOS
+    ? `<p class="muted" style="margin:0;font-size:14px">Le notifiche delle app installate arrivano da iOS 16.4 in poi. Aggiorna l'iPhone da Impostazioni → Generali → Aggiornamento software, poi riapri Pari dalla schermata Home.</p>`
+    : !pushSupported()
+    ? `<p class="muted" style="margin:0;font-size:14px">Questo browser non riceve notifiche dai siti. Prova con Chrome, Edge, Firefox o Safari aggiornati.</p>`
+    : denied
+    ? `<p class="muted" style="margin:0;font-size:14px">Le notifiche di Pari sono bloccate nelle impostazioni del browser. Riattivale dal lucchetto accanto all'indirizzo (o da Impostazioni → Notifiche, se hai installato l'app), poi torna qui.</p>`
+    : `<p class="muted" style="margin:0;font-size:14px">${on ? "Sono attive: ricevi" : "Ricevi"} un avviso quando qualcuno aggiunge una spesa che ti riguarda, perché l'hai pagata tu o perché ne hai una parte. L'avviso dice anche quanto ti tocca. Le spese che inserisci tu non ti arrivano.</p>
+       <p class="muted" style="margin:0;font-size:12.5px">Valgono per ${esc(memberName(g,mid).split(/\s+/)[0])}, solo in questo gruppo e su questo dispositivo.</p>
+       <div class="status" id="n-status" hidden></div>
+       <div class="actions"><span></span><div class="row"><button class="btn" data-x>${on ? "Chiudi" : "Non ora"}</button><button class="btn ${on ? "" : "primary"}" data-go>${on ? "Disattiva" : "Attiva le notifiche"}</button></div></div>`;
+  openSheet(`<div class="sh"><h2>Notifiche</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>${body}`, root=>{
+    root.querySelectorAll("[data-x]").forEach(b=>b.onclick=closeSheet);
+    const inst = root.querySelector("[data-inst]"); if (inst) inst.onclick = iosInstallSheet;
+    const go = root.querySelector("[data-go]"); if (!go) return;
+    const st = $("#n-status",root), fail = msg=>{ go.disabled=false; st.hidden=false; st.className="status bad"; st.textContent=msg; };
+    // Chiave e service worker si preparano mentre la scheda è aperta, così dopo il tocco l'iscrizione è immediata
+    let reg = null, key = null;
+    if (!on){ navigator.serviceWorker.ready.then(r=>reg=r); vapidKey().then(k=>key=k).catch(()=>{}); }
+    go.onclick = async ()=>{
+      go.disabled = true;
+      if (on){ await pushOff(g.id); closeSheet(); toast("Notifiche disattivate"); render(); return; }
+      try {
+        // Il permesso si chiede subito, dentro il tocco: Safari su iPhone lo rifiuta se prima c'è un'attesa
+        const perm = Notification.permission==="granted" ? "granted" : await Notification.requestPermission();
+        if (perm!=="granted"){ fail(perm==="denied" ? "Hai bloccato le notifiche: riattivale da Impostazioni → Notifiche → Pari." : "Per attivarle, tocca Consenti quando te lo chiede."); return; }
+        if (!reg) reg = await navigator.serviceWorker.ready;
+        if (!key) key = await vapidKey();
+        let sub;
+        try { sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:key }); }
+        catch(err){
+          // Iscrizione vecchia con un'altra chiave: si rifà
+          const old = await reg.pushManager.getSubscription(); if (!old) throw err;
+          await old.unsubscribe(); sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:key });
+        }
+        await pushSave(g.id, mid, sub); pushSynced.add(g.id);
+        closeSheet(); toast("Notifiche attive"); render();
+      } catch(err){
+        if (Notification.permission==="denied") fail("Hai bloccato le notifiche: riattivale dalle impostazioni del browser.");
+        else if (/push_off/.test(String(err && err.message))) fail("Le notifiche non sono ancora attive su Pari. Riprova più tardi.");
+        else if (!handleWriteError(err)) fail("Non sono riuscito ad attivarle. Riprova.");
+      }
+    };
+  });
+}
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", ev=>{
+  const gid = ev.data && ev.data.open; if (typeof gid==="string") routeHash(gid);
+});
+
 /* ---------- toast ---------- */
 let toastT;
 function toast(msg, undo){
@@ -2156,6 +2261,7 @@ document.addEventListener("click", async ev=>{
     catch(err){ t.disabled = false; closeSwipes(); handleWriteError(err, "Non è stato possibile eliminare. Riprova."); }
   }
   else if (act==="payMe" && g){ const me = getMe(g.id); if (me) paySheet(g, me); }
+  else if (act==="pushMe" && g){ const me = getMe(g.id); if (me) pushSheet(g, me); }
   else if (act==="cardMe" && g){ const me = getMe(g.id); if (me) cardSheet(g, me); }
   else if (act==="avMe" && g){ const me = getMe(g.id); if (me) avatarSheet(g, me); }
   else if (act==="copyVal"){
@@ -2216,7 +2322,7 @@ document.addEventListener("submit", async ev=>{
   if (!p.title || isNaN(p.amount) || p.amount<=0){ expenseSheet(g, null, p); return; }
   const e = {id:uid(), kind:"expense", title:p.title, amount:p.amount, payer:p.payer, cat:p.cat, date:today(), mode:"equal", parts:Object.fromEntries(g.members.map(m=>[m.id,1])), createdAt:Date.now(), addedBy:getMe(g.id), ...(p.via?{via:p.via}:{})};
   const btn = $("#quickGo"); if (btn) btn.disabled = true;
-  try { await store.saveExpense(g.id, await withEur(g, e)); S.quick=""; S.focusQuick=true; render(); toast(`${p.title}, ${money(p.amount)} aggiunta`, ()=>store.deleteExpense(g.id, e.id)); }
+  try { await store.saveExpense(g.id, await withEur(g, e)); notifyExpense(g.id, e.id); S.quick=""; S.focusQuick=true; render(); toast(`${p.title}, ${money(p.amount)} aggiunta`, ()=>store.deleteExpense(g.id, e.id)); }
   catch(err){ if (btn) btn.disabled=false; handleWriteError(err, "Non è stato possibile salvare. Riprova."); }
 });
 

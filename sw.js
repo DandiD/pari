@@ -3,8 +3,9 @@
 // arrivano subito; la copia in cache serve solo offline.
 // Font, script e icone: dalla cache, aggiornati in background.
 // Le chiamate a Supabase (altro dominio) non passano da qui.
+// Notifiche push: le manda la funzione Supabase pari-push quando qualcuno aggiunge una spesa; il tocco apre il gruppo.
 // Quando cambia la lista dei file, aumenta VERSION.
-const VERSION = "pari-v4";
+const VERSION = "pari-v5";
 const SHELL = [
   "./",
   "index.html",
@@ -59,5 +60,29 @@ self.addEventListener("fetch", e => {
     });
     if (hit){ e.waitUntil(net.catch(() => {})); return hit; }
     return net;
+  }));
+});
+
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch(err){ d = { body: e.data ? e.data.text() : "" }; }
+  const group = /^[A-Za-z0-9]{8,64}$/.test(d.group || "") ? d.group : "";
+  e.waitUntil(self.registration.showNotification(d.title || "Pari", {
+    body: d.body || "C'è una spesa nuova.",
+    tag: d.tag || group || "pari",
+    icon: "img/icon-192.png",
+    lang: "it",
+    data: { group }
+  }));
+});
+
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const group = (e.notification.data && e.notification.data.group) || "";
+  const url = new URL(group ? "./#" + group : "./", self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+    const open = list.find(c => c.url.startsWith(self.registration.scope));
+    if (open){ if (group) open.postMessage({ open: group }); return open.focus(); }
+    return self.clients.openWindow(url);
   }));
 });
