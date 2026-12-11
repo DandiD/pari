@@ -488,6 +488,11 @@ img{max-width:100%}
 .amtbig input{width:min(240px,62vw);border:0;border-bottom:2px solid var(--line);background:transparent;text-align:right;font-family:var(--f-num);font-size:38px;font-weight:500;padding:0 2px;outline:none;color:var(--ink);font-variant-numeric:tabular-nums}
 .amtbig input:focus{border-bottom-color:var(--accent)}
 .amtbig .cur{font-family:var(--f-num);font-size:24px;color:var(--muted)}
+.curpick{position:relative;display:inline-flex;align-items:baseline;gap:5px;padding:4px 8px;border-radius:10px;border:1px solid var(--line);cursor:pointer}
+.curpick .code{font-size:12px;font-weight:600;color:var(--muted)}
+.curpick .code::after{content:" ▾"}
+.curpick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.curpick:focus-within{border-color:var(--accent)}
 .splitline{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}
 .esum{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
 .esum h3{font-family:var(--f-display);font-size:22px;margin:0}
@@ -592,7 +597,20 @@ const fmtIn = (c, v) => withCur(c, ()=>money(v));
    Le spese restano nella valuta del gruppo (55.000 ₩); ognuna porta anche quanto è costata in euro a chi ha pagato
    (e.eur, centesimi) e da dove viene il cambio (e.fx.src). Saldi e pagamenti di chiusura sono in euro. */
 const SETTLE = "EUR";
-const settlesApart = g => curOf(g) !== SETTLE;
+// Valuta di una spesa: la sua (e.cur, per esempio yuan in un gruppo in won) o quella del gruppo
+const expCur = (g, e) => (e && e.cur && CURRENCIES.some(x=>x[0]===e.cur)) ? e.cur : curOf(g);
+// Gruppo con spese in più valute: totali e statistiche in euro
+const mixedOf = (g, exps=S.exps) => !!(g && exps && exps.some(e=>e.kind!=="settle" && expCur(g,e)!==curOf(g)));
+const settlesApart = (g, exps=S.exps) => curOf(g) !== SETTLE || mixedOf(g, exps);
+const totCur = (g, exps=S.exps) => mixedOf(g, exps) ? SETTLE : curOf(g);
+// Valore di una spesa (o di una sua parte v) nella valuta c: la sua valuta o gli euro
+function valIn(g, e, c, v=e.amount){
+  if (c===expCur(g,e)) return v;
+  const eur = eurOf(g, e); return eur==null || !e.amount ? 0 : Math.round(v * eur / e.amount);
+}
+// Ultima valuta usata in un gruppo su questo dispositivo: la spesa dopo riparte da lì
+const lastCurOf = g => { const c = lsGet("pari.cur."+g.id); return c && CURRENCIES.some(x=>x[0]===c) ? c : curOf(g); };
+const setLastCur = (g, c) => lsSet("pari.cur."+g.id, c && c!==curOf(g) ? c : null);
 const CARDS = [["mc","Mastercard"],["visa","Visa"],["other","Altra carta (Amex, Revolut…)"]];
 const FX_SRC = { mc:"cambio Mastercard", visa:"cambio Visa", ecb:"cambio BCE", bank:"addebito della banca" };
 const memberOf = (g, mid) => g.members.find(m=>m.id===mid) || {};
@@ -626,8 +644,8 @@ const VIAS = [["mc","Mastercard"],["visa","Visa"],["other","Altra carta"],["cash
 const viaLabel = v => v==="cash" ? " in contanti" : v==="other" ? " con un'altra carta" : v ? ` con ${v==="mc"?"Mastercard":"Visa"}` : "";
 const viaOf = e => e.via || (e.cash ? "cash" : "");
 // Contanti e altre carte: cambio BCE. In contanti niente commissioni della banca.
-async function eurEstimate(g, amount, payer, date, via){
-  const card = via==="cash" ? "" : (via || cardOf(g, payer)), cur = curOf(g);
+async function eurEstimate(g, amount, payer, date, via, cur){
+  const card = via==="cash" ? "" : (via || cardOf(g, payer)); cur = cur || curOf(g);
   const fx = await fxRate(card==="mc"||card==="visa" ? card : "ecb", cur, date);
   const fee = via==="cash" ? 0 : feeOf(g, payer);
   const rate = fx.rate * (1 + fee/100);
@@ -635,26 +653,33 @@ async function eurEstimate(g, amount, payer, date, via){
 }
 // Prima di salvare una spesa nuova o cambiata: aggiunge gli euro, tranne quando li ha scritti chi ha pagato
 async function withEur(g, e, prev){
-  if (!settlesApart(g) || e.kind==="settle") return e;
+  if (e.kind==="settle") return e;
+  if (expCur(g,e)===SETTLE){ const { eur, fx, ...rest } = e; return rest; }
   if (e.fx && e.fx.src==="bank" && e.eur>0) return e;
-  if (prev && prev.eur>0 && prev.amount===e.amount && prev.payer===e.payer && prev.date===e.date && viaOf(prev)===viaOf(e)) return e;
-  try { return { ...e, ...(await eurEstimate(g, e.amount, e.payer, e.date, viaOf(e))) }; }
+  if (prev && prev.eur>0 && prev.amount===e.amount && prev.payer===e.payer && prev.date===e.date && viaOf(prev)===viaOf(e) && expCur(g,prev)===expCur(g,e)) return e;
+  try { return { ...e, ...(await eurEstimate(g, e.amount, e.payer, e.date, viaOf(e), expCur(g,e))) }; }
   catch(err){ const { eur, fx, ...rest } = e; return rest; }
 }
 // Euro di una spesa; per quelle senza (rete assente al salvataggio) il cambio medio delle altre o quello BCE di oggi
 function eurOf(g, e){
-  if ((e.cur||curOf(g))===SETTLE) return e.amount;
+  const c = expCur(g, e);
+  if (c===SETTLE) return e.amount;
   if (e.eur > 0) return e.eur;
-  const r = S.fxAvg;
-  return r ? Math.round(e.amount / 10**curDigits(curOf(g)) * r * 100) : null;
+  const r = (S.fxAvg||{})[c];
+  return r ? Math.round(e.amount / 10**curDigits(c) * r * 100) : null;
 }
+// Cambio medio per valuta delle spese che hanno gli euro, o in mancanza quello BCE di oggi
 function fxAvgOf(g, exps){
-  let a=0, b=0; for (const e of exps) if (e.kind!=="settle" && e.eur>0){ a+=e.eur; b+=e.amount; }
-  if (b) return a/100 / (b/10**curDigits(curOf(g)));
-  const k = `ecb|${curOf(g)}|${today()}`;
-  if (FXC[k]) return FXC[k].rate;
-  if (!S.fxLoading){ S.fxLoading = true; fxRate("ecb", curOf(g), today()).then(()=>{ S.fxLoading=false; render(); }).catch(()=>{ S.fxLoading=false; }); }
-  return null;
+  const out = {}, cs = new Set(exps.filter(e=>e.kind!=="settle").map(e=>expCur(g,e)).filter(c=>c!==SETTLE));
+  for (const c of cs){
+    let a=0, b=0; for (const e of exps) if (e.kind!=="settle" && e.eur>0 && expCur(g,e)===c){ a+=e.eur; b+=e.amount; }
+    if (b){ out[c] = a/100 / (b/10**curDigits(c)); continue; }
+    const k = `ecb|${c}|${today()}`;
+    if (FXC[k]){ out[c] = FXC[k].rate; continue; }
+    S.fxLoading = S.fxLoading || {};
+    if (!S.fxLoading[c]){ S.fxLoading[c] = true; fxRate("ecb", c, today()).then(()=>render()).catch(()=>{}); }
+  }
+  return out;
 }
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-3);
 const today = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
@@ -710,12 +735,12 @@ function sharesOf(e, members){
 }
 function balancesOf(g, exps){
   const b = {}; g.members.forEach(m=>b[m.id]=0);
-  const apart = settlesApart(g);
+  const apart = settlesApart(g, exps);
   if (apart) S.fxAvg = fxAvgOf(g, exps);
   for (const e of exps){
     let amt = e.amount, s = sharesOf(e, g.members), k = 1;
-    // Gruppo in un'altra valuta: la spesa conta per i suoi euro, divisi con le stesse proporzioni
-    if (apart && (e.cur||curOf(g))!==SETTLE){
+    // Gruppo in un'altra valuta o con spese in più valute: la spesa conta per i suoi euro, divisi con le stesse proporzioni
+    if (apart && expCur(g,e)!==SETTLE){
       amt = eurOf(g, e); if (amt==null) continue;
       k = amt / e.amount; s = allocate(amt, Object.entries(s));
     }
@@ -759,10 +784,19 @@ function isAmountTok(t){
   const cur = `(?:[€$£¥₩₫฿₹₱]|${sym}|${CUR}|eur)?`;
   return new RegExp(`^${cur}\\d+(?:[.,]\\d+)*${cur}$`, "i").test(t);
 }
+const CUR_WORDS = { euro:"EUR", eur:"EUR", "€":"EUR", won:"KRW", yuan:"CNY", rmb:"CNY", renminbi:"CNY", yen:"JPY", baht:"THB", dong:"VND", dollari:"USD", dollaro:"USD", usd:"USD", sterline:"GBP", sterlina:"GBP", franchi:"CHF", ringgit:"MYR" };
+const curWord = low => CUR_WORDS[low] || (CURRENCIES.some(x=>x[0]===low.toUpperCase()) ? low.toUpperCase() : "");
 function parseQuick(text, g, me){
-  const toks = text.trim().split(/\s+/).filter(Boolean);
+  let toks = text.trim().split(/\s+/).filter(Boolean), cur = "";
+  // "80 yuan", "80 cny", "80cny": la valuta scritta vale per questa spesa
+  toks = toks.flatMap(t=>{ const m = t.match(/^(\d+(?:[.,]\d+)*)([a-z]{3,8})$/i); return m && curWord(m[2].toLowerCase()) ? [m[1], m[2]] : [t]; })
+    .filter(t=>{ const c = curWord(t.toLowerCase().replace(/[.,;:!]+$/,"")); if (c && !cur){ cur = c; return false; } return true; });
+  const explicit = !!cur; cur = cur || lastCurOf(g);
+  return withCur(cur, ()=>parseQuickIn(toks, g, me, cur, explicit));
+}
+function parseQuickIn(toks, g, me, cur, explicit){
   let amount = NaN, payer = null, via = ""; const rest = [];
-  const apart = settlesApart(g);
+  const apart = settlesApart(g) || cur!==SETTLE;
   for (const t of toks){
     const low = t.toLowerCase().replace(/[.,;:!]+$/,"");
     if (isNaN(amount) && isAmountTok(t)) { amount = parseCents(t); continue; }
@@ -780,7 +814,7 @@ function parseQuick(text, g, me){
   if (title) title = title[0].toUpperCase()+title.slice(1);
   const words = title.toLowerCase().split(/\s+/);
   const cat = (CATS.find(c=>c.w.some(w=>words.includes(w))) || catOf("altro")).k;
-  return { title, amount, payer: payer || me || (g.members[0] && g.members[0].id), payerGuessed: !payer, cat, via };
+  return { title, amount, payer: payer || me || (g.members[0] && g.members[0].id), payerGuessed: !payer, cat, via, cur, curExplicit: explicit };
 }
 
 /* ---------- store: Supabase, or an in-memory preview when it isn't configured ---------- */
@@ -1148,8 +1182,8 @@ function renderGroup(g){
   const exps = S.exps;
   if (!exps) return `<div class="skeleton"></div>`;
   const real = exps.filter(e=>e.kind!=="settle");
-  const total = real.reduce((a,e)=>a+e.amount,0);
   const bal = balancesOf(g, exps);
+  const tc = totCur(g, exps), total = real.reduce((a,e)=>a+valIn(g,e,tc),0);
   const plan = settlePlan(bal, g.members);
   const me = S.changingMe ? null : getMe(g.id);
   const nextPayer = Object.entries(bal).filter(([,v])=>v<0).sort((a,b)=>a[1]-b[1])[0];
@@ -1181,7 +1215,7 @@ function renderGroup(g){
   }
 
   const quick = store.canWrite && me ? `<form class="quick" id="quickForm" autocomplete="off">
-      <div class="bar"><input id="quickIn" placeholder="Es. Pizza 48 ${esc((g.members.find(m=>m.id!==me)||{name:"Luca"}).name.split(/\s+/)[0])}" value="${esc(S.quick)}" aria-label="Aggiunta veloce"><button class="btn ghost small" type="button" data-act="newExp">Dettagli</button><button class="btn primary small" type="submit" id="quickGo">Aggiungi</button></div>
+      <div class="bar"><input id="quickIn" placeholder="Es. Pizza 48 ${esc((g.members.find(m=>m.id!==me)||{name:"Luca"}).name.split(/\s+/)[0])}" value="${esc(S.quick)}" aria-label="Aggiunta veloce"><button class="btn ghost small" type="button" data-act="newExp">Dettagli</button><button class="btn primary small" type="submit" id="quickGo"${quickReady(g) ? "" : " disabled"}>Aggiungi</button></div>
       <div class="preview" id="quickPrev">${quickPreview(g)}</div></form>` : "";
 
   const IC = {
@@ -1196,7 +1230,7 @@ function renderGroup(g){
       <div class="gtop">
         <button class="back" data-act="home" aria-label="I tuoi gruppi"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="ttl">${g.example?`<div class="eyebrow">Gruppo di esempio</div>`:""}<h1>${esc(g.name)}</h1>
-          <div class="gmeta"><span class="num">${money(total)}</span> · ${real.length} ${real.length===1?"spesa":"spese"} · ${g.members.length} persone</div></div>
+          <div class="gmeta"><span class="num">${fmtIn(tc, total)}</span> · ${real.length} ${real.length===1?"spesa":"spese"} · ${g.members.length} persone</div></div>
         <button class="ib primary" data-act="invite" aria-label="Invita nel gruppo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></button>
         ${store.canWrite?`<button class="ib" data-act="editGroup" aria-label="Modifica il gruppo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>`:""}
       </div>
@@ -1206,15 +1240,21 @@ function renderGroup(g){
       <div class="panel" data-hidden="${S.tab!=="spese"}">${renderLedger(g, exps, me)}</div>
       <div class="side">
         <div class="panel" data-hidden="${S.tab!=="saldi"}">${withCur(settlesApart(g) ? SETTLE : CUR, ()=>renderBalances(g, bal, plan))}</div>
-        <div class="panel" data-hidden="${S.tab!=="stat"}">${renderStats(g, real, total)}</div>
+        <div class="panel" data-hidden="${S.tab!=="stat"}">${withCur(tc, ()=>renderStats(g, real, total))}</div>
       </div>
     </div>
     ${bnav}`;
 }
 
+// Il tasto Aggiungi si accende solo quando c'è il nome della spesa
+const quickReady = g => !!(S.quick.trim() && parseQuick(S.quick, g, getMe(g.id)).title);
 function quickPreview(g){
-  if (!S.quick.trim()) return `<span>${settlesApart(g) ? "Importo, cosa e chi ha pagato. Carta diversa dal solito? Aggiungi visa, mastercard o contanti." : "Importo, cosa e chi ha pagato, in qualsiasi ordine. Si divide tra tutti."}</span>`;
+  const lc = lastCurOf(g), other = lc!==curOf(g) ? ` Importi in ${curName(lc)}: per un'altra valuta scrivila, per esempio "80 ${curOf(g).toLowerCase()}".` : "";
+  if (!S.quick.trim()) return `<span>${settlesApart(g) || lc!==SETTLE ? "Importo, cosa e chi ha pagato. Carta diversa dal solito? Aggiungi visa, mastercard o contanti." : "Importo, cosa e chi ha pagato, in qualsiasi ordine. Si divide tra tutti."}${other}</span>`;
   const p = parseQuick(S.quick, g, getMe(g.id));
+  return withCur(p.cur, ()=>quickBits(g, p));
+}
+function quickBits(g, p){
   const bits = [];
   bits.push(p.title ? `<b>${esc(p.title)}</b>` : `<span class="warn">Manca la descrizione</span>`);
   bits.push(isNaN(p.amount)||p.amount<=0 ? `<span class="warn">Manca l'importo</span>` : `<b class="num">${money(p.amount)}</b>`);
@@ -1235,10 +1275,11 @@ function renderLedger(g, exps, me){
   const sorted = [...exps].sort((a,b)=> (b.date||"").localeCompare(a.date||"") || (b.createdAt||0)-(a.createdAt||0));
   let html = `<div class="ledger">`, lastM = "";
   const monthTot = {};
-  sorted.forEach(e=>{ if (e.kind!=="settle"){ const m=(e.date||"").slice(0,7); monthTot[m]=(monthTot[m]||0)+e.amount; } });
+  const tc = totCur(g, exps);
+  sorted.forEach(e=>{ if (e.kind!=="settle"){ const m=(e.date||"").slice(0,7); monthTot[m]=(monthTot[m]||0)+valIn(g,e,tc); } });
   for (const e of sorted){
     const m = (e.date||"").slice(0,7);
-    if (m!==lastM){ lastM=m; const [y,mm]=m.split("-"); html += `<div class="month"><span class="eyebrow">${MONTHS_L[+mm-1]||""} ${y||""}</span><span class="num">${money(monthTot[m]||0)}</span></div>`; }
+    if (m!==lastM){ lastM=m; const [y,mm]=m.split("-"); html += `<div class="month"><span class="eyebrow">${MONTHS_L[+mm-1]||""} ${y||""}</span><span class="num">${fmtIn(tc, monthTot[m]||0)}</span></div>`; }
     const day = (e.date||"").slice(8,10), mon = MONTHS[+(e.date||"").slice(5,7)-1]||"";
     if (e.kind==="settle"){
       const to = Object.keys(e.parts||{})[0];
@@ -1254,7 +1295,7 @@ function renderLedger(g, exps, me){
     if (rc.got>0 && rc.rows.length) progress = `<span class="rprog"><i><b style="width:${Math.round(rc.done/rc.rows.length*100)}%"></b></i>${rc.done} su ${rc.rows.length} ${rc.done===1?"ricevuta":"ricevute"}</span>`;
     // Sotto l'importo una riga sola: la tua parte. Nei gruppi in valuta estera è in euro, come il tuo saldo.
     const apart = settlesApart(g), eur = apart ? eurOf(g, e) : null;
-    const mm = v => apart && eur!=null ? fmtIn(SETTLE, Math.round(v * eur / e.amount)) : money(v);
+    const mm = v => apart && eur!=null ? fmtIn(SETTLE, Math.round(v * eur / e.amount)) : fmtIn(expCur(g,e), v);
     if (me){
       const myS = sh[me]||0, myGot = rc.rows.find(r=>r.id===me);
       if (e.payer===me){
@@ -1272,7 +1313,7 @@ function renderLedger(g, exps, me){
     const meta = [e.payer===me ? "Tu" : esc(memberName(g,e.payer)), viaS, modeL].filter(Boolean).join(" · ");
     html += swipeWrap(g, e, `<button class="exp" data-act="editExp" data-id="${esc(e.id)}"><div class="day"><b>${day}</b><span>${mon}</span></div>
       <div class="what"><div class="t">${esc(e.title)}</div><div class="s"><i class="dot" style="background:${c.c}"></i><span class="st">${meta}</span></div>${progress}</div>
-      <div class="amt"><div class="a">${money(e.amount)}</div>${mine}</div></button>`);
+      <div class="amt"><div class="a">${fmtIn(expCur(g,e), e.amount)}</div>${mine}</div></button>`);
   }
   return html + `</div>`;
 }
@@ -1318,9 +1359,9 @@ function recapText(g, wa){
   const exps = S.exps || [], real = exps.filter(e=>e.kind!=="settle");
   const plan = settlePlan(balancesOf(g, exps), g.members);
   const sc = settlesApart(g) ? SETTLE : curOf(g), d = new Date();
-  const total = real.reduce((a,e)=>a+e.amount,0);
+  const tc = totCur(g, exps), total = real.reduce((a,e)=>a+valIn(g,e,tc),0);
   const lines = [`${b(g.name)} · conti al ${d.getDate()} ${MONTHS[d.getMonth()]}`,
-    `Spesi ${fmtIn(curOf(g), total)} in ${real.length} ${real.length===1?"spesa":"spese"}`, ""];
+    `Spesi ${fmtIn(tc, total)} in ${real.length} ${real.length===1?"spesa":"spese"}`, ""];
   if (!plan.length) lines.push("Siete in pari, nessun pagamento da fare.");
   else {
     lines.push(plan.length===1 ? "Per chiudere i conti basta un pagamento:" : `Per chiudere i conti bastano ${plan.length} pagamenti:`);
@@ -1340,16 +1381,17 @@ function recapText(g, wa){
 
 function renderStats(g, real, total){
   if (!real.length) return `<div class="card"><h2>Statistiche</h2><p class="muted" style="margin:0">Compaiono dopo la prima spesa.</p></div>`;
-  const byCat = {}; real.forEach(e=>byCat[e.cat||"altro"]=(byCat[e.cat||"altro"]||0)+e.amount);
+  const val = (e, v) => valIn(g, e, CUR, v);
+  const byCat = {}; real.forEach(e=>byCat[e.cat||"altro"]=(byCat[e.cat||"altro"]||0)+val(e));
   const cats = Object.entries(byCat).sort((a,b)=>b[1]-a[1]), cmax = Math.max(1, cats[0][1]);
   const paid = {}, used = {};
   g.members.forEach(m=>{paid[m.id]=0;used[m.id]=0;});
-  real.forEach(e=>{ paid[e.payer]=(paid[e.payer]||0)+e.amount; const s=sharesOf(e,g.members); for(const k in s) used[k]=(used[k]||0)+s[k]; });
+  real.forEach(e=>{ paid[e.payer]=(paid[e.payer]||0)+val(e); const s=sharesOf(e,g.members); for(const k in s) used[k]=(used[k]||0)+val(e, s[k]); });
   const mx = Math.max(1,...Object.values(paid),...Object.values(used));
   const dates = [...new Set(real.map(e=>e.date).filter(Boolean))].sort(), days = dates.length;
   const dl = d => `${+d.slice(8,10)} ${MONTHS[+d.slice(5,7)-1]||""}`;
   const span = days>1 ? `dal ${dl(dates[0])} al ${dl(dates[days-1])}` : days ? `il ${dl(dates[0])}` : "";
-  const biggest = real.reduce((a,e)=>e.amount>a.amount?e:a, real[0]);
+  const biggest = real.reduce((a,e)=>val(e)>val(a)?e:a, real[0]);
   const me = S.changingMe ? null : getMe(g.id);
   const kpi = (v, l) => `<div class="kpi"><span class="num">${v}</span><span>${l}</span></div>`;
   return `<div class="kpis3">${kpi(money(total),"in tutto")}${kpi(money(Math.round(total/Math.max(1,g.members.length))),"a testa")}${kpi(money(Math.round(total/Math.max(1,days))),"al giorno")}</div>
@@ -1360,7 +1402,7 @@ function renderStats(g, real, total){
     <div class="pp">${g.members.map(m=>`<div class="name" style="display:flex;gap:8px;align-items:center;min-width:0">${avatar(g,m.id)}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap${m.id===me?";font-weight:600":""}">${m.id===me?"Tu":esc(m.name)}</span></div>
       <div class="bars"><div class="b paid" style="width:${paid[m.id]/mx*100}%"></div><div class="b used" style="width:${used[m.id]/mx*100}%"></div>
       <div class="lbls num"><span>${money(paid[m.id])}</span><span>${money(used[m.id])}</span></div></div>`).join("")}</div>
-    <p class="muted" style="margin:0;font-size:13px">La spesa più grande: ${esc(biggest.title)}, <span class="num">${money(biggest.amount)}</span>.</p></div>`;
+    <p class="muted" style="margin:0;font-size:13px">La spesa più grande: ${esc(biggest.title)}, <span class="num">${fmtIn(expCur(g,biggest), biggest.amount)}</span>.</p></div>`;
 }
 
 /* ---------- sheets ---------- */
@@ -1408,6 +1450,7 @@ function aboutSheet(){
 
 // Spesa che non puoi modificare: la si legge, con la tua parte e il modo di pagarla, invece di un modulo bloccato
 function readSummary(g, e, me){
+  if (CUR!==expCur(g,e)) return withCur(expCur(g,e), ()=>readSummary(g, e, me));
   const n = Object.keys(sharesOf(e, g.members)).length, c = catOf(e.cat);
   const modeL = e.mode==="equal" ? (n===g.members.length?"diviso tra tutti":`diviso tra ${n}`) : e.mode==="exact" ? "importi esatti" : e.mode==="percent" ? "a percentuale" : "a quote";
   const d = e.date||"", day = d ? `${+d.slice(8,10)} ${(MONTHS_L[+d.slice(5,7)-1]||"").toLowerCase()}` : "";
@@ -1427,6 +1470,9 @@ function expenseSheet(g, existing, prefill){
     payer:prefill?.payer || me || g.members[0].id, cat:prefill?.cat||"altro", date:today(), mode:"equal",
     parts:Object.fromEntries(g.members.map(m=>[m.id,1])), createdAt:Date.now(), addedBy: me || null
   };
+  if (!existing){ const c = prefill && prefill.cur || lastCurOf(g); if (c!==curOf(g)) e.cur = c; }
+  // Valuta di questa spesa: si cambia dalla tendina accanto all'importo
+  let ec = expCur(g, e);
   const isSettle = e.kind==="settle";
   const editable = !existing || canEditExp(g, existing);
   const lockNote = editable ? "" : `<p class="status">${isSettle?"Questo pagamento lo può":"Questa spesa la può"} modificare o eliminare solo chi l'ha ${isSettle?"inserito":"inserita"}${e.addedBy && memberName(g,e.addedBy) ? `: ${esc(memberName(g,e.addedBy))}` : ""}, oppure chi ha creato il gruppo. ${g.hasAdmin ? "Se l'hai creato tu, apri qui il tuo link da amministratore (lo trovi in Modifica sul dispositivo da cui l'hai creato)." : "Questo gruppo non ha ancora un amministratore: lo diventa chi imposta la password per primo, da Modifica."}</p>`;
@@ -1435,12 +1481,12 @@ function expenseSheet(g, existing, prefill){
   g.members.forEach(m=>{ W.equal[m.id]=1; W.exact[m.id]=""; W.percent[m.id]=""; W.shares[m.id]="1"; });
   if (existing){
     if (e.mode==="equal"){ g.members.forEach(m=>W.equal[m.id]=e.parts[m.id]?1:0); }
-    else if (e.mode==="exact"){ g.members.forEach(m=>W.exact[m.id]= e.parts[m.id]?centsToInput(e.parts[m.id]):""); }
+    else if (e.mode==="exact"){ withCur(ec, ()=>g.members.forEach(m=>W.exact[m.id]= e.parts[m.id]?centsToInput(e.parts[m.id]):"")); }
     else if (e.mode==="percent"){ g.members.forEach(m=>W.percent[m.id]= e.parts[m.id]?String(e.parts[m.id]).replace(".",","):""); }
     else { g.members.forEach(m=>W.shares[m.id]= e.parts[m.id]?String(e.parts[m.id]).replace(".",","):"0"); }
   }
   let mode = e.mode, confirmDel = false;
-  const apart = settlesApart(g) && e.kind!=="settle";
+  const fxOn = () => ec!==SETTLE;
   const settleTo = isSettle ? Object.keys(e.parts)[0] : null;
 
   const html = `<div class="sh"><h2>${isSettle?"Pagamento":!editable?"Spesa":existing?"Modifica spesa":"Nuova spesa"}</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
@@ -1448,13 +1494,13 @@ function expenseSheet(g, existing, prefill){
     ${!editable ? readSummary(g, e, me) : ""}
     ${existing ? `<div class="rcv" id="f-rcv"></div>` : ""}
     <div class="ef" style="display:flex;flex-direction:column;gap:14px"${editable?"":" hidden"}>
-    <div class="amtbig"><label for="f-amount">Quanto</label><div class="r"><input id="f-amount" inputmode="decimal" value="${e.amount?centsToInput(e.amount):""}" placeholder="${centsToInput(0)}" autocomplete="off"><span class="cur">${esc(SYM)}</span></div></div>
+    ${withCur(ec, ()=>`<div class="amtbig"><label for="f-amount">Quanto</label><div class="r"><input id="f-amount" inputmode="decimal" value="${e.amount?centsToInput(e.amount):""}" placeholder="${centsToInput(0)}" autocomplete="off"><label class="curpick"><span class="cur" id="f-sym">${esc(SYM)}</span><span class="code" id="f-code">${ec}</span><select id="f-cur" aria-label="Valuta della spesa">${expCurOptions(g, ec)}</select></label></div></div>`)}
     <div class="field"><label for="f-title">Per cosa</label><input class="inp" id="f-title" value="${esc(e.title)}" placeholder="Es. Cena in trattoria"></div>
     <div class="field"><span class="flabel" id="f-payerl">Ha pagato</span><div class="chips" role="group" aria-labelledby="f-payerl">${g.members.map(m=>`<button type="button" class="pchip" data-payer="${esc(m.id)}" aria-pressed="${m.id===e.payer}">${avatar(g,m.id)}${m.id===me?"Tu":esc(m.name)}</button>`).join("")}</div>
       <input type="hidden" id="f-payer" value="${esc(e.payer)}"></div>
-    ${apart ? `<div class="field"><span class="flabel">Pagato con</span><div class="seg" id="f-paid" style="flex-wrap:wrap">${VIAS.map(([k,l])=>`<button type="button" data-paid="${k}" aria-pressed="false">${l}</button>`).join("")}</div></div>
-    <div class="field"><label for="f-eur">In euro</label><input class="inp amount" id="f-eur" inputmode="decimal" placeholder="—" value="${e.eur>0 ? withCur(SETTLE, ()=>centsToInput(e.eur)) : ""}">
-      <span class="muted" id="f-eurn" style="font-size:12.5px"></span></div>` : ""}
+    <div class="field" id="f-paidw"${fxOn()?"":" hidden"}><span class="flabel">Pagato con</span><div class="seg" id="f-paid" style="flex-wrap:wrap">${VIAS.map(([k,l])=>`<button type="button" data-paid="${k}" aria-pressed="false">${l}</button>`).join("")}</div></div>
+    <div class="field" id="f-eurw"${fxOn()?"":" hidden"}><label for="f-eur">In euro</label><input class="inp amount" id="f-eur" inputmode="decimal" placeholder="—" value="${e.eur>0 ? withCur(SETTLE, ()=>centsToInput(e.eur)) : ""}">
+      <span class="muted" id="f-eurn" style="font-size:12.5px"></span></div>
     <div class="grid2"><div class="field"><label for="f-date">Data</label><input class="inp" type="date" id="f-date" value="${esc(e.date)}"></div>
       <div class="field"><label for="f-cat">Categoria</label><select class="inp" id="f-cat">${CATS.map(c=>`<option value="${c.k}"${c.k===e.cat?" selected":""}>${c.l}</option>`).join("")}</select></div></div>
     <div class="field"><span class="flabel">Diviso tra</span>
@@ -1479,8 +1525,9 @@ function expenseSheet(g, existing, prefill){
     const rcvEl = $("#f-rcv",root);
     if (rcvEl) drawReceived(g, e, rcvEl);
     const amtEl = $("#f-amount",root), split = $("#f-split",root), status = $("#f-status",root), save = root.querySelector("[data-save]");
-    const curAmt = () => { const v = parseCents(amtEl.value); return isNaN(v)?0:v; };
-    function compute(){
+    const curAmt = () => withCur(ec, ()=>{ const v = parseCents(amtEl.value); return isNaN(v)?0:v; });
+    function compute(){ return withCur(ec, computeIn); }
+    function computeIn(){
       const amount = curAmt(); let parts = {}, msg = "", ok = amount>0;
       if (mode==="equal"){ g.members.forEach(m=>{ if (W.equal[m.id]) parts[m.id]=1; }); if (!Object.keys(parts).length){ ok=false; msg="Scegli almeno una persona."; } }
       else if (mode==="exact"){
@@ -1521,7 +1568,8 @@ function expenseSheet(g, existing, prefill){
       });
       refresh();
     }
-    function refresh(){
+    function refresh(){ withCur(ec, refreshIn); }
+    function refreshIn(){
       const r = compute();
       g.members.forEach(m=>{ const el = split.querySelector(`[data-res="${CSS.escape(m.id)}"]`); if (el) el.textContent = r.sh[m.id] ? money(r.sh[m.id]) : "—"; });
       status.className = "status" + (r.ok ? " ok" : (r.msg && curAmt()>0 ? " bad":""));
@@ -1544,23 +1592,31 @@ function expenseSheet(g, existing, prefill){
     const showVia = () => { const v = via || cardOf(g, $("#f-payer",root).value);
       root.querySelectorAll("#f-paid button").forEach(x=>x.setAttribute("aria-pressed", x.dataset.paid===v)); };
     root.querySelectorAll("#f-paid button").forEach(b=>b.onclick=()=>{ via = b.dataset.paid; viaSet = true; showVia(); estimate(); });
-    if (apart){ showVia(); $("#f-payer",root).addEventListener("change", ()=>{ if (!viaSet) showVia(); }); }
+    showVia(); $("#f-payer",root).addEventListener("change", ()=>{ if (!viaSet) showVia(); });
     const cash = () => via==="cash";
     const eurNote = fx => { const c = cash() ? "" : (via || cardOf(g, $("#f-payer",root).value));
       if (cash()) return `Contanti: cambio BCE del ${+fx.date.slice(8,10)} ${MONTHS[+fx.date.slice(5,7)-1]||""}. Se hai cambiato a un tasso diverso, scrivi qui gli euro.`;
       return `Stima al ${FX_SRC[fx.src]} del ${+fx.date.slice(8,10)} ${MONTHS[+fx.date.slice(5,7)-1]||""}${fx.fee?` più ${String(fx.fee).replace(".",",")}% della banca`:""}${(c==="mc"||c==="visa") && fx.src==="ecb" ? ` (il circuito ${c==="mc"?"Mastercard":"Visa"} non ha risposto)` : ""}${!c ? `. Scegli con cosa ha pagato per usare il cambio del circuito` : ""}. Se hai l'addebito della banca, scrivilo qui.`; };
     function estimate(){
-      if (!eurEl || manual) return;
+      if (!fxOn() || manual) return;
       clearTimeout(eurT);
       const amount = curAmt(); if (!(amount>0)){ eurEl.value=""; eurN.textContent=""; return; }
       eurT = setTimeout(async ()=>{
         const seq = ++eurSeq; eurN.textContent = "Calcolo il cambio…";
-        try { const r = await eurEstimate(g, amount, $("#f-payer",root).value, $("#f-date",root).value||today(), via); if (seq!==eurSeq || manual) return;
+        try { const r = await eurEstimate(g, amount, $("#f-payer",root).value, $("#f-date",root).value||today(), via, ec); if (seq!==eurSeq || manual) return;
           eurEl.value = withCur(SETTLE, ()=>centsToInput(r.eur)); eurN.textContent = eurNote(r.fx); }
         catch(err){ if (seq===eurSeq) eurN.textContent = "Cambio non disponibile adesso: lo calcolo al salvataggio, o scrivi l'addebito della banca."; }
       }, 350);
     }
-    if (eurEl){
+    // Cambio di valuta: l'importo scritto resta e si rilegge nella nuova valuta; gli euro si ricalcolano
+    const curSel = $("#f-cur",root);
+    curSel.addEventListener("change", ()=>{ ec = curSel.value;
+      $("#f-sym",root).textContent = withCur(ec, ()=>SYM); $("#f-code",root).textContent = ec;
+      amtEl.placeholder = withCur(ec, ()=>centsToInput(0));
+      $("#f-paidw",root).hidden = $("#f-eurw",root).hidden = !fxOn();
+      if (manual){ manual = false; eurEl.value = ""; }
+      eurSeq++; eurN.textContent = ""; refresh(); estimate(); });
+    {
       if (manual) eurN.textContent = "È l'addebito della banca. Svuota il campo per tornare al cambio della carta.";
       else if (e.eur>0 && e.fx) eurN.textContent = eurNote(e.fx);
       else estimate();
@@ -1576,17 +1632,20 @@ function expenseSheet(g, existing, prefill){
     if (!existing) setTimeout(()=>{ (prefill && prefill.amount>0 && !prefill.title ? $("#f-title",root) : amtEl).focus(); }, 30);
     save.onclick = async ()=>{
       const r = compute(); if (!r.ok) return;
+      const apart = fxOn();
       let out = {...e, ...(apart && via ? {via} : {}), title:$("#f-title",root).value.trim(), amount:r.amount, payer:$("#f-payer",root).value, date:$("#f-date",root).value||today(), cat:$("#f-cat",root).value, mode, parts:r.parts};
       delete out.cash; if (!(apart && via)) delete out.via;
-      if (eurEl && manual){
+      if (ec!==curOf(g)) out.cur = ec; else delete out.cur;
+      if (!apart){ delete out.eur; delete out.fx; }
+      if (apart && manual){
         const c = withCur(SETTLE, ()=>parseCents(eurEl.value));
         if (!(c>0)){ eurN.textContent = "Scrivi l'importo in euro, per esempio 38,80."; eurEl.focus(); return; }
-        out.eur = c; out.fx = { src:"bank", rate:+((c/100) / (r.amount/10**curDigits(curOf(g)))).toPrecision(8), date:out.date };
+        out.eur = c; out.fx = { src:"bank", rate:+((c/100) / (r.amount/10**curDigits(ec))).toPrecision(8), date:out.date };
       }
       save.disabled = true;
       if (apart && !manual){ const keep = existing && !(existing.fx && existing.fx.src==="bank") ? existing : null;
         if (!keep){ delete out.eur; delete out.fx; } out = await withEur(g, out, keep); }
-      try { await store.saveExpense(g.id, out); if (!existing && out.kind!=="settle") notifyExpense(g.id, out.id); closeSheet(); toast(existing?"Spesa aggiornata":"Spesa aggiunta"); S.quick=""; render(); }
+      try { await store.saveExpense(g.id, out); if (!existing) setLastCur(g, ec); if (!existing && out.kind!=="settle") notifyExpense(g.id, out.id); closeSheet(); toast(existing?"Spesa aggiornata":"Spesa aggiunta"); S.quick=""; render(); }
       catch(err){ if (handleWriteError(err)) { closeSheet(); return; } save.disabled=false; status.className="status bad"; status.textContent = err && err.code==="quota_exceeded" ? "Spazio esaurito: elimina qualche spesa vecchia e riprova." : "Salvataggio non riuscito. Riprova."; }
     };
   });
@@ -1594,6 +1653,7 @@ function expenseSheet(g, existing, prefill){
 
 // Scheda spesa: chi ha già ridato la sua parte. La segna solo chi ha pagato (o l'amministratore del gruppo).
 function drawReceived(g, e, el){
+  if (CUR!==expCur(g,e)) return withCur(expCur(g,e), ()=>drawReceived(g, e, el));
   const me = getMe(g.id);
   const canMark = store.canWrite && (me===e.payer || (g.hasAdmin && !!adminOf(g.id)));
   const rc = receivedOf(e, g.members);
@@ -1873,6 +1933,13 @@ function curOptions(sel, locked){
   const d = curDigits(sel), regions = [...new Set(CURRENCIES.map(c=>c[3]))];
   return regions.map(r=>`<optgroup label="${esc(r)}">${CURRENCIES.filter(c=>c[3]===r).map(([k,l,dg])=>
     `<option value="${k}"${k===sel?" selected":""}${locked && dg!==d?" disabled":""}>${esc(l)} (${k})</option>`).join("")}</optgroup>`).join("");
+}
+function expCurOptions(g, sel){
+  const top = [...new Set([curOf(g), SETTLE, lastCurOf(g)])];
+  const o = ([k,l]) => `<option value="${k}"${k===sel?" selected":""}>${esc(l)} (${k})</option>`;
+  const regions = [...new Set(CURRENCIES.map(c=>c[3]))];
+  return `<optgroup label="Più usate">${top.map(k=>o(CURRENCIES.find(c=>c[0]===k))).join("")}</optgroup>` +
+    regions.map(r=>`<optgroup label="${esc(r)}">${CURRENCIES.filter(c=>c[3]===r && !top.includes(c[0])).map(o).join("")}</optgroup>`).join("");
 }
 function groupSheet(existing){
   const g = existing ? JSON.parse(JSON.stringify(existing)) : {id:secureId(), name:"", members:[], createdAt:Date.now()};
@@ -2330,7 +2397,8 @@ document.addEventListener("click", async ev=>{
   }
 });
 document.addEventListener("input", ev=>{
-  if (ev.target.id==="quickIn"){ S.quick = ev.target.value; const g=group(); const p=$("#quickPrev"); if (p&&g) p.innerHTML = quickPreview(g); }
+  if (ev.target.id==="quickIn"){ S.quick = ev.target.value; const g=group(); const p=$("#quickPrev"); if (p&&g) p.innerHTML = quickPreview(g);
+    const b=$("#quickGo"); if (b&&g) b.disabled = !quickReady(g); }
 });
 document.addEventListener("submit", async ev=>{
   if (ev.target.id==="joinForm"){
@@ -2360,10 +2428,11 @@ document.addEventListener("submit", async ev=>{
   ev.preventDefault();
   const g = group(); if (!g || !S.quick.trim()) return;
   const p = parseQuick(S.quick, g, getMe(g.id));
-  if (!p.title || isNaN(p.amount) || p.amount<=0){ expenseSheet(g, null, p); return; }
-  const e = {id:uid(), kind:"expense", title:p.title, amount:p.amount, payer:p.payer, cat:p.cat, date:today(), mode:"equal", parts:Object.fromEntries(g.members.map(m=>[m.id,1])), createdAt:Date.now(), addedBy:getMe(g.id), ...(p.via?{via:p.via}:{})};
+  if (!p.title) return;
+  if (isNaN(p.amount) || p.amount<=0){ expenseSheet(g, null, p); return; }
+  const e = {id:uid(), kind:"expense", title:p.title, amount:p.amount, payer:p.payer, cat:p.cat, date:today(), mode:"equal", parts:Object.fromEntries(g.members.map(m=>[m.id,1])), createdAt:Date.now(), addedBy:getMe(g.id), ...(p.via?{via:p.via}:{}), ...(p.cur!==curOf(g)?{cur:p.cur}:{})};
   const btn = $("#quickGo"); if (btn) btn.disabled = true;
-  try { await store.saveExpense(g.id, await withEur(g, e)); notifyExpense(g.id, e.id); S.quick=""; S.focusQuick=true; render(); toast(`${p.title}, ${money(p.amount)} aggiunta`, ()=>store.deleteExpense(g.id, e.id)); }
+  try { await store.saveExpense(g.id, await withEur(g, e)); if (p.curExplicit) setLastCur(g, p.cur); notifyExpense(g.id, e.id); S.quick=""; S.focusQuick=true; render(); toast(`${p.title}, ${fmtIn(p.cur, p.amount)} aggiunta`, ()=>store.deleteExpense(g.id, e.id)); }
   catch(err){ if (btn) btn.disabled=false; handleWriteError(err, "Non è stato possibile salvare. Riprova."); }
 });
 
