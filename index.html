@@ -411,13 +411,17 @@ img{max-width:100%}
 .bnav .plus{width:56px;height:56px;border-radius:18px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 8px 20px -8px rgba(46,57,201,.6);flex:none}
 @media (min-width:900px){ .bnav{display:none} }
 .exp .what .s{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
-.exp .amt .m{white-space:nowrap}
+.exp .amt .m{white-space:nowrap;font-family:var(--f-body);font-size:12.5px;font-weight:500;letter-spacing:0}
+.exp .amt .a{white-space:nowrap}
+.gtop h1{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.gtop .ib.primary{background:var(--accent-soft);color:var(--accent)}
 @media (max-width:520px){ .exp .amt{max-width:none} }
 .exp .what .s .st{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .tx.oth{grid-template-columns:minmax(0,1fr) auto 44px}
 .tx .chk{width:44px;height:44px;margin-right:-8px;border:0;background:none;color:var(--muted);border-radius:50%;display:grid;place-items:center;padding:0}
 .tx .chk:hover{color:var(--pos);background:var(--pos-soft)}
-.tx.mine{margin:4px -8px;padding:10px 8px;border-radius:12px;border-top:0}
+.tx.mine{margin:2px -8px;padding:6px 8px;border-radius:12px;border-top:0}
+.tx.mine.pay{padding:10px 8px}
 .tx.mine + .tx{border-top:0}
 .tx.mine.get{background:var(--pos-soft)} .tx.mine.get > .num{color:var(--pos)}
 .tx.mine.pay{background:var(--accent-soft)}
@@ -1100,7 +1104,7 @@ function renderGroup(g){
 }
 
 function quickPreview(g){
-  if (!S.quick.trim()) return `<span>Importo, cosa e chi ha pagato, in qualsiasi ordine${settlesApart(g)?`; aggiungi "visa", "mastercard" o "contanti" se non hai usato la tua carta di sempre`:""}. Si divide in parti uguali tra tutti.</span>`;
+  if (!S.quick.trim()) return `<span>${settlesApart(g) ? "Importo, cosa e chi ha pagato. Carta diversa dal solito? Aggiungi visa, mastercard o contanti." : "Importo, cosa e chi ha pagato, in qualsiasi ordine. Si divide tra tutti."}</span>`;
   const p = parseQuick(S.quick, g, getMe(g.id));
   const bits = [];
   bits.push(p.title ? `<b>${esc(p.title)}</b>` : `<span class="warn">Manca la descrizione</span>`);
@@ -1139,24 +1143,27 @@ function renderLedger(g, exps, me){
     let mine = "", progress = "";
     const rc = receivedOf(e, g.members);
     if (rc.got>0 && rc.rows.length) progress = `<span class="rprog"><i><b style="width:${Math.round(rc.done/rc.rows.length*100)}%"></b></i>${rc.done} su ${rc.rows.length} ${rc.done===1?"ricevuta":"ricevute"}</span>`;
+    // Sotto l'importo una riga sola: la tua parte. Nei gruppi in valuta estera è in euro, come il tuo saldo.
+    const apart = settlesApart(g), eur = apart ? eurOf(g, e) : null;
+    const mm = v => apart && eur!=null ? fmtIn(SETTLE, Math.round(v * eur / e.amount)) : money(v);
     if (me){
       const myS = sh[me]||0, myGot = rc.rows.find(r=>r.id===me);
       if (e.payer===me){
         const lent = e.amount-myS;
-        mine = rc.got>0 ? (rc.left>0 ? `<div class="m pos">da ricevere ${money(rc.left)}</div>` : `<div class="m zero">tutto ricevuto</div>`)
-          : lent>0 ? `<div class="m pos">hai anticipato ${money(lent)}</div>` : `<div class="m zero">solo tua</div>`;
+        mine = rc.got>0 ? (rc.left>0 ? `<div class="m pos">da ricevere ${mm(rc.left)}</div>` : `<div class="m zero">tutto ricevuto</div>`)
+          : lent>0 ? `<div class="m pos">anticipati ${mm(lent)}</div>` : `<div class="m zero">solo tua</div>`;
       }
       else if (myGot && myGot.done) mine = `<div class="m zero">tua parte ridata</div>`;
-      else if (myS) mine = `<div class="m neg">tua parte ${money(myGot ? myGot.left : myS)}</div>`;
+      else if (myS) mine = `<div class="m neg">tua parte ${mm(myGot ? myGot.left : myS)}</div>`;
       else mine = `<div class="m zero">non ti riguarda</div>`;
-    }
+    } else if (apart && eur!=null) mine = `<div class="m zero">≈ ${fmtIn(SETTLE, eur)}</div>`;
     const c = catOf(e.cat);
-    // Euro della spesa sotto l'importo: esatti se scritti dall'addebito, altrimenti stimati (≈)
-    const eurL = !settlesApart(g) ? "" : e.eur>0 ? `<div class="m zero" title="${esc(e.fx ? FX_SRC[e.fx.src]||"" : "")}">${e.fx && e.fx.src==="bank" ? "" : "≈ "}${fmtIn(SETTLE, e.eur)}</div>` : `<div class="m zero">euro da calcolare</div>`;
-    const modeL = e.mode==="equal" ? (n===g.members.length?"tutti":`${n} su ${g.members.length}`) : e.mode==="exact" ? "importi esatti" : e.mode==="percent" ? "a percentuale" : "a quote";
+    const modeL = e.mode==="equal" ? (n===g.members.length?"":`${n} su ${g.members.length}`) : e.mode==="exact" ? "importi esatti" : e.mode==="percent" ? "a percentuale" : "a quote";
+    const v = apart ? viaOf(e) : "", viaS = v==="cash" ? "contanti" : v==="other" ? "altra carta" : v==="mc" ? "Mastercard" : v==="visa" ? "Visa" : "";
+    const meta = [e.payer===me ? "Tu" : esc(memberName(g,e.payer)), viaS, modeL].filter(Boolean).join(" · ");
     html += swipeWrap(g, e, `<button class="exp" data-act="editExp" data-id="${esc(e.id)}"><div class="day"><b>${day}</b><span>${mon}</span></div>
-      <div class="what"><div class="t">${esc(e.title)}</div><div class="s"><i class="dot" style="background:${c.c}"></i><span class="st">${e.payer===me?"Hai pagato tu":`${esc(memberName(g,e.payer))} ha pagato`}${settlesApart(g) ? viaLabel(viaOf(e)) : ""} · ${modeL}${e.addedBy && e.addedBy!==e.payer ? ` · inserita da ${esc(memberName(g,e.addedBy))}` : ""}</span></div>${progress}</div>
-      <div class="amt"><div class="a">${money(e.amount)}</div>${eurL}${mine}</div></button>`);
+      <div class="what"><div class="t">${esc(e.title)}</div><div class="s"><i class="dot" style="background:${c.c}"></i><span class="st">${meta}</span></div>${progress}</div>
+      <div class="amt"><div class="a">${money(e.amount)}</div>${mine}</div></button>`);
   }
   return html + `</div>`;
 }
@@ -1178,11 +1185,12 @@ function renderBalances(g, bal, plan){
   // In cima i pagamenti che riguardano te; per quelli degli altri basta un tocco sulla spunta
   const order = plan.map((t,i)=>[t,i]).sort((a,b)=>((b[0].from===me||b[0].to===me)?1:0)-((a[0].from===me||a[0].to===me)?1:0));
   const receipt = plan.length ? `<div class="receipt"><div class="head"><h2>Per chiudere i conti</h2><span class="num">${plan.length} ${plan.length===1?"pagamento":"pagamenti"}${naive>plan.length?`, non ${naive}`:""}</span></div>
-      ${order.map(([t,i])=>{ const mine = !!me && (t.from===me || t.to===me);
-        return `<div class="tx${mine ? ` mine ${t.to===me?"get":"pay"}` : store.canWrite ? " oth" : ""}"><div class="who2">${avatar(g,t.from)}${nm(t.from)}<span class="arrow">→</span>${avatar(g,t.to)}${nm(t.to)}</div><span class="num">${money(t.amt)}</span>
-        ${!mine && store.canWrite ? `<button class="chk" data-act="settle" data-i="${i}" aria-label="Segna come pagato: ${esc(memberName(g,t.from))} ${esc(aD(memberName(g,t.to)))}" title="Segna come pagato">${CHK}</button>` : ""}
+      ${order.map(([t,i])=>{ const mine = !!me && t.from===me, get = !!me && t.to===me;
+        // Da pagare tu: riga grande con i metodi di pagamento. Da ricevere o tra altri: una riga sola con la spunta.
+        return `<div class="tx${mine ? " mine pay" : get ? " mine get" : ""}${!mine && store.canWrite ? " oth" : ""}"><div class="who2">${avatar(g,t.from)}${nm(t.from)}<span class="arrow">→</span>${avatar(g,t.to)}${nm(t.to)}</div><span class="num">${money(t.amt)}</span>
+        ${!mine && store.canWrite ? `<button class="chk" data-act="settle" data-i="${i}" aria-label="${get ? `Li ho ricevuti da ${esc(memberName(g,t.from))}` : `Segna come pagato: ${esc(memberName(g,t.from))} ${esc(aD(memberName(g,t.to)))}`}" title="${get?"Li ho ricevuti":"Segna come pagato"}">${CHK}</button>` : ""}
         ${payBlock(g, t, me)}
-        ${mine && store.canWrite ? `<div class="act"><button class="btn small" data-act="settle" data-i="${i}">${t.to===me?"Li ho ricevuti":"Segna come pagato"}</button></div>` : ""}</div>`; }).join("")}
+        ${mine && store.canWrite ? `<div class="act"><button class="btn small" data-act="settle" data-i="${i}">Segna come pagato</button></div>` : ""}</div>`; }).join("")}
       <div class="foot"><button class="btn wa wide" data-act="wa">Manda il recap su WhatsApp</button><button class="btn iconbtn" data-act="copy" aria-label="Copia il recap" style="width:46px;height:46px">${COPY}</button></div></div>`
     : `<div class="receipt"><div class="head"><h2>Per chiudere i conti</h2></div><div class="square">Siete in pari. Nessun pagamento da fare.</div>${Object.keys(bal).length && S.exps.some(e=>e.kind!=="settle") ? `<div class="foot"><button class="btn wa wide" data-act="wa">Manda il recap su WhatsApp</button></div>` : ""}</div>`;
   // Come ti pagano gli altri (e con che carta paghi tu, nei gruppi in valuta estera): stava nella scheda del saldo, ora qui
