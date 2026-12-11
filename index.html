@@ -791,7 +791,8 @@ const KNOWN = "pari.groups";
 function knownGroups(){ try { const v = JSON.parse(lsGet(KNOWN)||"[]"); return Array.isArray(v) ? v : []; } catch(e){ return []; } }
 function rememberGroup(g){
   const list = knownGroups().filter(x=>x.id!==g.id);
-  list.unshift({id:g.id, name:g.name, members:g.members, currency:curOf(g), example:!!g.example, private:!!g.private, updatedAt:g.updatedAt||Date.now()});
+  // Gli avatar restano anche qui: nella home i gruppi privati non li ricevono dal server
+  list.unshift({id:g.id, name:g.name, members:g.members, avatars:g.avatars||{}, currency:curOf(g), example:!!g.example, private:!!g.private, updatedAt:g.updatedAt||Date.now()});
   lsSet(KNOWN, JSON.stringify(list.slice(0,50)));
 }
 function forgetGroup(gid){ lsSet(KNOWN, JSON.stringify(knownGroups().filter(x=>x.id!==gid))); }
@@ -1110,7 +1111,8 @@ function homeGroups(){
   const mine = S.groups || [];
   if (!S.all) return mine;
   const known = new Map(mine.map(g=>[g.id,g])), ids = new Set(S.all.map(g=>g.id));
-  return S.all.map(g=>{ const k = known.get(g.id); return k && !g.members.length ? {...g, members:k.members} : g; })
+  // Gruppi privati: l'elenco pubblico non dà partecipanti né avatar, si usano quelli salvati su questo dispositivo
+  return S.all.map(g=>{ const k = known.get(g.id); return k && !g.members.length ? {...g, members:k.members, avatars:k.avatars||{}} : g; })
     .concat(mine.filter(g=>g.example && !ids.has(g.id)));
 }
 function loadAll(){
