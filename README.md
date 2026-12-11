@@ -105,7 +105,7 @@ Il cambio dei circuiti passa dalla funzione `supabase/functions/pari-fx`. Legge 
 
 - **Pausa per inattività.** Sul piano gratuito Supabase mette in pausa un progetto dopo circa una settimana senza richieste. Si riattiva dalla dashboard con **Restore**, senza perdere dati.
 - **Aggiornamenti in tempo reale.** Dopo ogni modifica, la pagina avvisa le altre aperte sullo stesso gruppo tramite Supabase Realtime (broadcast). Se Realtime è spento, la pagina si aggiorna comunque ogni 20 secondi e quando torni sull'app.
-- **Tutti i gruppi sono nella home, per chiunque apra Pari.** In un gruppo senza password chiunque entra e può aggiungere spese e modificare nome e partecipanti. Al primo accesso a un gruppo aperto, solo chi l'ha creato riceve l'invito a mettere una password. I gruppi di esempio non compaiono.
+- **Tutti i gruppi sono nella home, per chiunque apra Pari.** In cima ci sono quelli già aperti su quel dispositivo ("I tuoi gruppi"), gli altri stanno chiusi in "Altri gruppi su Pari". In un gruppo senza password chiunque entra e può aggiungere spese e modificare nome e partecipanti. Al primo accesso a un gruppo aperto, solo chi l'ha creato riceve l'invito a mettere una password. I gruppi di esempio non compaiono.
 - **Ogni spesa la modifica solo chi l'ha inserita.** Non ci sono account, quindi "chi" è il dispositivo: ognuno ha una chiave segreta in `localStorage` e la spesa ricorda l'hash della chiave di chi l'ha creata. Il controllo è nel database, non solo nella pagina. L'amministratore del gruppo può modificare ed eliminare tutte le spese, così niente resta bloccato se qualcuno cambia telefono. Le spese inserite prima di questa regola restano modificabili da tutti. Su iPhone l'app installata e Safari hanno chiavi diverse.
 - **Gruppi privati.** Chi crea un gruppo può aggiungere una password (alla creazione o da **Modifica**): nella home se ne vede solo il nome e per entrare serve la password. La password è salvata cifrata (bcrypt); dopo 10 tentativi sbagliati il gruppo si blocca per 15 minuti.
 - **Amministratore.** Il dispositivo di chi crea il gruppo riceve una chiave da amministratore (in `localStorage`). Solo con quella si cambia o toglie la password e si elimina il gruppo.
@@ -122,6 +122,13 @@ Pari è una PWA: si installa dal browser, senza store.
 - Una volta installata, il pulsante sparisce.
 
 `sw.js` tiene in cache la pagina, i font, gli script e le icone: l'app si apre anche senza rete, ma i gruppi si caricano solo online. La pagina è sempre scaricata prima dalla rete, quindi un push su `main` arriva subito. Se aggiungi o rinomini file statici, aggiorna la lista `SHELL` in `sw.js` e aumenta `VERSION`.
+
+## Tornare al layout classico
+
+Il layout di prima (schede in alto, bottone "+ Spesa" flottante, scheda spesa con tendine) è salvato nel branch `layout-classico`. Per tornarci:
+
+- **Se il redesign è appena stato unito**: su GitHub apri la pull request del redesign e premi **Revert**, poi unisci la pull request che GitHub crea.
+- **In qualunque momento**, dal terminale: `git checkout main && git checkout layout-classico -- index.html && git commit -m "Torna al layout classico" && git push`. Riporta solo `index.html`; il database non cambia, quindi gruppi e spese restano tutti.
 
 ## Funzioni del database
 
