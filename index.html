@@ -214,6 +214,12 @@ textarea.inp{resize:vertical;font-size:14px;line-height:1.45}
 /* quick add */
 .quick{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow)}
 .quick .bar{display:flex;gap:8px;align-items:center}
+.setup{display:flex;flex-direction:column;gap:12px}
+.sstep{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:var(--r)}
+.sstep .sn{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--accent);color:var(--bg)}
+.sstep.done .sn{background:transparent;color:var(--pos);border:1.5px solid var(--pos)}
+.sstep .st{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sstep .st small{color:var(--muted);font-size:12.5px;line-height:1.35}
 .quick .qhead{margin:2px 8px 0;font-size:14px;font-weight:600;color:var(--ink)}
 .quick input{flex:1;min-width:0;border:0;background:transparent;padding:8px 8px;font-size:16px;outline:none}
 @media (max-width:899px){ .quick [data-act="newExp"]{display:none} }
@@ -615,8 +621,6 @@ const setLastCur = (g, c) => lsSet("pari.cur."+g.id, c && c!==curOf(g) ? c : nul
 const CARDS = [["mc","Mastercard"],["visa","Visa"],["other","Altra carta (Amex, Revolut…)"]];
 const FX_SRC = { mc:"cambio Mastercard", visa:"cambio Visa", ecb:"cambio BCE", bank:"addebito della banca" };
 const memberOf = (g, mid) => g.members.find(m=>m.id===mid) || {};
-const cardOf = (g, mid) => memberOf(g, mid).card || "";
-const feeOf = (g, mid) => { const f = Number(memberOf(g, mid).fee); return f>0 && f<10 ? f : 0; };
 const FXC = {};
 // Mastercard e Visa rifiutano le richieste che arrivano dal server di pari-fx (403): finché è così si usa solo la BCE.
 // La funzione resta nel repository; per riprovarla basta mettere true.
@@ -642,16 +646,31 @@ async function fxRate(src, from, date){
   }
   return FXC[key] = out;
 }
-// Stima in euro di una spesa con la carta di chi ha pagato (più l'eventuale commissione della sua banca)
-// Come è stata pagata una spesa: "mc", "visa", "other" (altra carta), "cash"; vuoto = carta abituale di chi paga
-const VIAS = [["mc","Mastercard"],["visa","Visa"],["other","Altra carta"],["cash","Contanti"]];
-const viaLabel = v => v==="cash" ? " in contanti" : v==="other" ? " con un'altra carta" : v ? ` con ${v==="mc"?"Mastercard":"Visa"}` : "";
+/* Carte di ciascuno: g.cards[id membro] = { l:[{ id, n: nome, f: commissione % }], cash: paga solo in contanti }.
+   La prima carta è quella proposta nelle spese. Prima c'era un circuito e una commissione sul membro (m.card, m.fee):
+   vale ancora come una carta sola finché la persona non imposta le sue. */
+function cardsOf(g, mid){
+  const c = g && g.cards && g.cards[mid];
+  if (c && Array.isArray(c.l)) return c.l.filter(x=>x && x.id && x.n);
+  const m = memberOf(g, mid), f = Number(m.fee);
+  return m.card || f>0 ? [{ id:"c1", n:(CARDS.find(x=>x[0]===m.card)||[,"Carta"])[1].replace(/ \(.*/,""), f: f>0 && f<10 ? f : 0 }] : [];
+}
+const cashOnly = (g, mid) => !!(g && g.cards && g.cards[mid] && g.cards[mid].cash);
+const cardsSet = (g, mid) => !!(g && g.cards && g.cards[mid]);
+// Come è stata pagata una spesa: id di una carta di chi ha pagato, "cash"; vuoto = la sua prima carta.
+// Le spese vecchie possono avere "mc", "visa", "other".
 const viaOf = e => e.via || (e.cash ? "cash" : "");
-// Contanti e altre carte: cambio BCE. In contanti niente commissioni della banca.
+function viaCard(g, payer, via){ const l = cardsOf(g, payer); return via==="cash" ? null : (l.find(x=>x.id===via) || l[0] || null); }
+function viaName(g, payer, via){
+  if (via==="cash" || (!via && cashOnly(g, payer) && !cardsOf(g, payer).length)) return "contanti";
+  const c = cardsOf(g, payer).find(x=>x.id===via); if (c) return c.n;
+  return via==="other" ? "altra carta" : via==="mc" ? "Mastercard" : via==="visa" ? "Visa" : "";
+}
+// Cambio BCE del giorno più la commissione della carta usata. In contanti niente commissioni.
 async function eurEstimate(g, amount, payer, date, via, cur){
-  const card = via==="cash" ? "" : (via || cardOf(g, payer)); cur = cur || curOf(g);
-  const fx = await fxRate(card==="mc"||card==="visa" ? card : "ecb", cur, date);
-  const fee = via==="cash" ? 0 : feeOf(g, payer);
+  cur = cur || curOf(g);
+  const fx = await fxRate("ecb", cur, date);
+  const c = viaCard(g, payer, via), fee = c && c.f>0 && c.f<10 ? c.f : 0;
   const rate = fx.rate * (1 + fee/100);
   return { eur: Math.round(amount / 10**curDigits(cur) * rate * 100), fx: { src:fx.src, rate:+rate.toPrecision(8), date:fx.date, ...(fee?{fee}:{}) } };
 }
@@ -809,7 +828,7 @@ function parseQuickIn(toks, g, me, cur, explicit){
       const m = g.members.find(m => { const n=m.name.toLowerCase(); return n===low || (low.length>=3 && n.split(/\s+/)[0]===low); });
       if (m){ payer = m.id; continue; }
     }
-    const v = { contanti:"cash", contante:"cash", cash:"cash", visa:"visa", mastercard:"mc", mc:"mc", amex:"other", revolut:"other" }[low];
+    const v = { contanti:"cash", contante:"cash", cash:"cash" }[low];
     if (apart && v && !via){ via = v; continue; }
     if (FILLER.has(low) || low===CUR.toLowerCase() || low===SYM.toLowerCase()) continue;
     rest.push(t);
@@ -959,6 +978,16 @@ const store = {
     this.memG[gid] = {...g, pay:all}; this.notifyGroups();
   },
   // Avatar di un membro (seed) o null per toglierlo. Lo cambia solo chi l'ha scelto, o l'amministratore.
+  async setCards(gid, mid, list, cash){
+    if (this.mode==="remote"){
+      await this.rpc("pari_set_cards", { p_group:gid, p_member:mid, p_cards:list, p_cash:!!cash, p_token:tokenOf(gid), p_author:deviceKey(), p_admin:adminOf(gid) });
+      await this.changed(); return;
+    }
+    const g = this.memG[gid]; if (!g) return;
+    const all = {...(g.cards||{})};
+    if (list.length || cash) all[mid] = { l:list, cash:!!cash }; else delete all[mid];
+    this.memG[gid] = {...g, cards:all}; this.notifyGroups();
+  },
   async setAvatar(gid, mid, seed){
     if (this.mode==="remote"){
       await this.rpc("pari_set_avatar", { p_group:gid, p_member:mid, p_seed:seed, p_token:tokenOf(gid), p_author:deviceKey(), p_admin:adminOf(gid) });
@@ -1190,6 +1219,7 @@ function renderGroup(g){
   const tc = totCur(g, exps), total = real.reduce((a,e)=>a+valIn(g,e,tc),0);
   const plan = settlePlan(bal, g.members);
   const me = S.changingMe ? null : getMe(g.id);
+  const todo = setupTodo(g, me);
   const nextPayer = Object.entries(bal).filter(([,v])=>v<0).sort((a,b)=>a[1]-b[1])[0];
   const claimed = new Map(claimsOf(g).filter(c=>c.u!==store.uid).map(c=>[c.m,true]));
 
@@ -1214,7 +1244,7 @@ function renderGroup(g){
       <div class="meav">${face}<button class="mename" data-act="changeMe" aria-label="Sei ${esc(memberName(g,me))}. Cambia persona">${esc(memberName(g,me).split(/\s+/)[0])} ▾</button></div>
       <div class="mid"><div class="eyebrow">${lbl}</div><div class="big ${v>0?"pos":v<0?"neg":""}">${money(Math.abs(v))}</div>
         <div class="nx">${nextPayer ? (nextPayer[0]===me ? `La prossima spesa <b>tocca a te</b>` : `La prossima spesa tocca a <b>${esc(memberName(g,nextPayer[0]))}</b>`) : "Nessuno è in debito"}</div>
-        ${store.canWrite ? `<div class="melinks"><button class="linkbtn" data-act="payMe">${payOf(g,me) ? "I tuoi metodi di pagamento" : "Come vuoi essere pagato?"}</button>${store.mode==="remote" && PUSH_FN && (pushSupported() || IOS) ? `<button class="linkbtn" data-act="pushMe">${pushOf(g.id)===me ? "Notifiche attive" : "Avvisami delle spese"}</button>` : ""}${apart ? `<button class="linkbtn" data-act="cardMe">${(c=>c ? `La tua carta: ${esc(c[1].replace(/ \(.*/,""))}` : "Con che carta paghi?")(CARDS.find(c=>c[0]===cardOf(g,me)))}</button>` : ""}</div>` : ""}</div>
+        ${store.canWrite ? `<div class="melinks"><button class="linkbtn" data-act="payMe">${payOf(g,me) ? "I tuoi metodi di pagamento" : "Come vuoi essere pagato?"}</button>${store.mode==="remote" && PUSH_FN && (pushSupported() || IOS) ? `<button class="linkbtn" data-act="pushMe">${pushOf(g.id)===me ? "Notifiche attive" : "Avvisami delle spese"}</button>` : ""}${apart ? `<button class="linkbtn" data-act="cardMe">${cardsLabel(g, me)}</button>` : ""}</div>` : ""}</div>
       <button class="go" data-act="tab" data-id="saldi">Saldi<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>`);
   }
 
@@ -1239,20 +1269,40 @@ function renderGroup(g){
         <button class="ib primary" data-act="invite" aria-label="Invita nel gruppo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></button>
         ${store.canWrite?`<button class="ib" data-act="editGroup" aria-label="Modifica il gruppo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>`:""}
       </div>
-      ${who}${meCard}${quick}
+      ${todo ? who : who+meCard+quick}
     </div>
-    <div class="panels">
+    ${todo ? `<div class="panels">${renderSetup(g, me, todo)}</div>` : `<div class="panels">
       <div class="panel" data-hidden="${S.tab!=="spese"}">${renderLedger(g, exps, me)}</div>
       <div class="side">
         <div class="panel" data-hidden="${S.tab!=="saldi"}">${withCur(settlesApart(g) ? SETTLE : CUR, ()=>renderBalances(g, bal, plan))}</div>
         <div class="panel" data-hidden="${S.tab!=="stat"}">${withCur(tc, ()=>renderStats(g, real, total))}</div>
       </div>
     </div>
-    ${bnav}`;
+    ${bnav}`}`;
 }
 
 // Il tasto Aggiungi si accende solo quando c'è il nome della spesa
 const quickReady = g => !!(S.quick.trim() && parseQuick(S.quick, g, getMe(g.id)).title);
+/* Prima di usare un gruppo ognuno imposta come vuole essere pagato e, nei gruppi in un'altra valuta,
+   le carte con cui paga. Finché manca qualcosa il gruppo mostra solo questi passi. */
+const needCards = g => settlesApart(g);
+function setupTodo(g, me){
+  if (!g || !me || g.example || !store.canWrite || S.changingMe) return null;
+  // Le carte si chiedono solo se il database le conosce (migrazione 20261212000000_cards.sql): g.cards c'è
+  const pay = !payOf(g, me), cards = needCards(g) && (store.mode!=="remote" || g.cards!==undefined) && !cardsSet(g, me);
+  return pay || cards ? { pay, cards } : null;
+}
+function renderSetup(g, me, todo){
+  const ok = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+  const step = (n, done, title, sub, act, btn) => `<div class="sstep${done?" done":""}"><span class="sn">${done ? ok : n}</span>
+    <div class="st"><b>${title}</b><small>${sub}</small></div>${done ? `<button class="linkbtn" data-act="${act}">Cambia</button>` : `<button class="btn primary small" data-act="${act}">${btn}</button>`}</div>`;
+  const cards = needCards(g);
+  return `<div class="setup card"><div class="eyebrow">Prima di iniziare</div><h2>Prepara il tuo viaggio</h2>
+    <p class="muted" style="margin:0;font-size:14px">${cards ? "Due cose" : "Una cosa"}, una volta sola per questo gruppo. Poi vedi le spese e i conti.</p>
+    ${step(1, !todo.pay, "Come vuoi essere pagato", "Satispay, PayPal, Revolut o IBAN: chi ti deve dei soldi ti paga con un tocco.", "payMeSetup", "Imposta")}
+    ${cards ? step(2, !todo.cards, "Con che carte paghi", "Nome e commissione sul cambio di ogni carta, o i contanti: servono per i conti in euro.", "cardMeSetup", "Aggiungi") : ""}
+    <button class="linkbtn" data-act="changeMe" style="align-self:center;font-size:13.5px">Non sei ${esc(memberName(g,me))}? Cambia persona</button></div>`;
+}
 function quickPreview(g){
   if (!S.quick.trim()) return `<span>Ti verranno chiesti i dettagli al prossimo step</span>`;
   const p = parseQuick(S.quick, g, getMe(g.id));
@@ -1262,7 +1312,8 @@ function quickBits(g, p){
   const bits = [];
   bits.push(p.title ? `<b>${esc(p.title)}</b>` : `<span class="warn">Manca la descrizione</span>`);
   bits.push(isNaN(p.amount)||p.amount<=0 ? `<span class="warn">Manca l'importo</span>` : `<b class="num">${money(p.amount)}</b>`);
-  bits.push(`paga <b>${esc(memberName(g,p.payer))}</b>${viaLabel(p.via)}`);
+  const vn = p.via ? viaName(g, p.payer, p.via) : "";
+  bits.push(`paga <b>${esc(memberName(g,p.payer))}</b>${vn ? (p.via==="cash" ? " in contanti" : ` con ${esc(vn)}`) : ""}`);
   bits.push(`${g.members.length} parti da <span class="num">${isNaN(p.amount)?"–":money(Math.floor(p.amount/g.members.length))}</span>`);
   bits.push(`<span><i class="dot" style="background:${catOf(p.cat).c}"></i> ${catOf(p.cat).l}</span>`);
   return bits.map(b=>`<span>${b}</span>`).join("");
@@ -1313,7 +1364,7 @@ function renderLedger(g, exps, me){
     } else if (apart && eur!=null) mine = `<div class="m zero">≈ ${fmtIn(SETTLE, eur)}</div>`;
     const c = catOf(e.cat);
     const modeL = e.mode==="equal" ? (n===g.members.length?"":`${n} su ${g.members.length}`) : e.mode==="exact" ? "importi esatti" : e.mode==="percent" ? "a percentuale" : "a quote";
-    const v = apart ? viaOf(e) : "", viaS = v==="cash" ? "contanti" : v==="other" ? "altra carta" : v==="mc" ? "Mastercard" : v==="visa" ? "Visa" : "";
+    const viaS = apart && expCur(g,e)!==SETTLE ? viaName(g, e.payer, viaOf(e)) : "";
     const meta = [e.payer===me ? "Tu" : esc(memberName(g,e.payer)), viaS, modeL].filter(Boolean).join(" · ");
     html += swipeWrap(g, e, `<button class="exp" data-act="editExp" data-id="${esc(e.id)}"><div class="day"><b>${day}</b><span>${mon}</span></div>
       <div class="what"><div class="t">${esc(e.title)}</div><div class="s"><i class="dot" style="background:${c.c}"></i><span class="st">${meta}</span></div>${progress}</div>
@@ -1348,10 +1399,10 @@ function renderBalances(g, bal, plan){
       <div class="foot"><button class="btn wa wide" data-act="wa">Manda il recap su WhatsApp</button><button class="btn iconbtn" data-act="copy" aria-label="Copia il recap" style="width:46px;height:46px">${COPY}</button></div></div>`
     : `<div class="receipt"><div class="head"><h2>Per chiudere i conti</h2></div><div class="square">Siete in pari. Nessun pagamento da fare.</div>${Object.keys(bal).length && S.exps.some(e=>e.kind!=="settle") ? `<div class="foot"><button class="btn wa wide" data-act="wa">Manda il recap su WhatsApp</button></div>` : ""}</div>`;
   // Come ti pagano gli altri (e con che carta paghi tu, nei gruppi in valuta estera): stava nella scheda del saldo, ora qui
-  const apart = settlesApart(g), card = me && CARDS.find(c=>c[0]===cardOf(g,me)), myPay = me && payOf(g, me);
+  const apart = settlesApart(g), myPay = me && payOf(g, me);
   const myCard = me && store.canWrite ? `<div class="card" style="gap:6px"><h2 style="font-size:16px">Come ti pagano</h2>
       <p class="muted" style="margin:0;font-size:13.5px">${myPay ? esc(payNames(myPay)) : "Aggiungi Satispay, PayPal, Revolut o IBAN: chi ti deve dei soldi trova qui il pulsante per pagarti."}</p>
-      <div class="row" style="gap:14px"><button class="linkbtn" data-act="payMe" style="font-size:14px;min-height:36px">${myPay ? "Cambia i tuoi metodi" : "Aggiungi i tuoi metodi"}</button>${apart ? `<button class="linkbtn" data-act="cardMe" style="font-size:14px;min-height:36px">${card ? `La tua carta: ${esc(card[1].replace(/ \(.*/,""))}` : "Con che carta paghi?"}</button>` : ""}</div></div>` : "";
+      <div class="row" style="gap:14px"><button class="linkbtn" data-act="payMe" style="font-size:14px;min-height:36px">${myPay ? "Cambia i tuoi metodi" : "Aggiungi i tuoi metodi"}</button>${apart ? `<button class="linkbtn" data-act="cardMe" style="font-size:14px;min-height:36px">${cardsLabel(g, me)}</button>` : ""}</div></div>` : "";
   const fxNote = apart ? `<p class="muted" style="margin:0 0 10px;font-size:12.5px">In euro: ogni spesa in un'altra valuta conta al cambio BCE del giorno, più la commissione della banca di chi l'ha pagata con la carta. Se è stato scritto l'addebito della banca, vale quello.</p>` : "";
   return `${receipt}${myCard}<div class="card"><h2>Saldi <span class="muted" style="font-size:12.5px;font-family:var(--f-body);font-weight:500">a sinistra chi deve, a destra chi riceve</span></h2>${fxNote}<div class="bal">${rows}</div></div>`;
 }
@@ -1502,7 +1553,7 @@ function expenseSheet(g, existing, prefill){
     <div class="field"><label for="f-title">Per cosa</label><input class="inp" id="f-title" value="${esc(e.title)}" placeholder="Es. Cena in trattoria"></div>
     <div class="field"><span class="flabel" id="f-payerl">Ha pagato</span><div class="chips" role="group" aria-labelledby="f-payerl">${g.members.map(m=>`<button type="button" class="pchip" data-payer="${esc(m.id)}" aria-pressed="${m.id===e.payer}">${avatar(g,m.id)}${m.id===me?"Tu":esc(m.name)}</button>`).join("")}</div>
       <input type="hidden" id="f-payer" value="${esc(e.payer)}"></div>
-    <div class="field" id="f-paidw"${fxOn()?"":" hidden"}><span class="flabel">Pagato con</span><div class="seg" id="f-paid" style="flex-wrap:wrap">${VIAS.map(([k,l])=>`<button type="button" data-paid="${k}" aria-pressed="false">${l}</button>`).join("")}</div></div>
+    <div class="field" id="f-paidw"${fxOn()?"":" hidden"}><span class="flabel">Pagato con</span><div class="seg" id="f-paid" style="flex-wrap:wrap"></div></div>
     <div class="field" id="f-eurw"${fxOn()?"":" hidden"}><label for="f-eur">In euro</label><input class="inp amount" id="f-eur" inputmode="decimal" placeholder="—" value="${e.eur>0 ? withCur(SETTLE, ()=>centsToInput(e.eur)) : ""}">
       <span class="muted" id="f-eurn" style="font-size:12.5px"></span></div>
     <div class="grid2"><div class="field"><label for="f-date">Data</label><input class="inp" type="date" id="f-date" value="${esc(e.date)}"></div>
@@ -1593,12 +1644,21 @@ function expenseSheet(g, existing, prefill){
     const eurEl = $("#f-eur",root), eurN = $("#f-eurn",root);
     // Pagato con: scelto per questa spesa, oppure (finché non lo tocchi) la carta abituale di chi paga
     let manual = !!(e.fx && e.fx.src==="bank"), eurT = 0, eurSeq = 0, via = viaOf(e), viaSet = !!via;
-    const showVia = () => { const v = via || cardOf(g, $("#f-payer",root).value);
-      root.querySelectorAll("#f-paid button").forEach(x=>x.setAttribute("aria-pressed", x.dataset.paid===v)); };
-    root.querySelectorAll("#f-paid button").forEach(b=>b.onclick=()=>{ via = b.dataset.paid; viaSet = true; showVia(); estimate(); });
-    showVia(); $("#f-payer",root).addEventListener("change", ()=>{ if (!viaSet) showVia(); });
-    const cash = () => via==="cash";
-    const eurNote = fx => { const c = cash() ? "" : (via || cardOf(g, $("#f-payer",root).value));
+    const payerNow = () => $("#f-payer",root).value;
+    // Pagamento effettivo: quello scelto se è tra le carte di chi paga, altrimenti la sua prima carta (o i contanti)
+    const effVia = () => { const l = cardsOf(g, payerNow());
+      if (via==="cash" || l.some(c=>c.id===via)) return via;
+      return l[0] ? l[0].id : cashOnly(g, payerNow()) ? "cash" : via; };
+    function drawVia(){
+      const l = cardsOf(g, payerNow()), v = effVia();
+      const opts = [...l.map(c=>[c.id, c.f>0 ? `${c.n} · ${String(c.f).replace(".",",")}%` : c.n]), ...(l.length ? [] : [["", "Carta"]]), ["cash","Contanti"]];
+      $("#f-paid",root).innerHTML = opts.map(([k,lab])=>`<button type="button" data-paid="${esc(k)}" aria-pressed="${k===v || (!k && v!=="cash")}">${esc(lab)}</button>`).join("");
+      root.querySelectorAll("#f-paid button").forEach(b=>b.onclick=()=>{ via = b.dataset.paid; viaSet = true; drawVia(); estimate(); });
+    }
+    drawVia();
+    $("#f-payer",root).addEventListener("change", ()=>{ if (viaSet && via!=="cash" && !cardsOf(g, payerNow()).some(c=>c.id===via)){ via = ""; viaSet = false; } drawVia(); });
+    const cash = () => effVia()==="cash";
+    const eurNote = fx => {
       if (cash()) return `Contanti: cambio BCE del ${+fx.date.slice(8,10)} ${MONTHS[+fx.date.slice(5,7)-1]||""}. Se hai cambiato a un tasso diverso, scrivi qui gli euro.`;
       return `Stima al ${FX_SRC[fx.src]} del ${+fx.date.slice(8,10)} ${MONTHS[+fx.date.slice(5,7)-1]||""}${fx.fee?` più ${String(fx.fee).replace(".",",")}% della banca`:""}. Se hai l'addebito della banca, scrivilo qui.`; };
     function estimate(){
@@ -1607,7 +1667,7 @@ function expenseSheet(g, existing, prefill){
       const amount = curAmt(); if (!(amount>0)){ eurEl.value=""; eurN.textContent=""; return; }
       eurT = setTimeout(async ()=>{
         const seq = ++eurSeq; eurN.textContent = "Calcolo il cambio…";
-        try { const r = await eurEstimate(g, amount, $("#f-payer",root).value, $("#f-date",root).value||today(), via, ec); if (seq!==eurSeq || manual) return;
+        try { const r = await eurEstimate(g, amount, payerNow(), $("#f-date",root).value||today(), effVia(), ec); if (seq!==eurSeq || manual) return;
           eurEl.value = withCur(SETTLE, ()=>centsToInput(r.eur)); eurN.textContent = eurNote(r.fx); }
         catch(err){ if (seq===eurSeq) eurN.textContent = "Cambio non disponibile adesso: lo calcolo al salvataggio, o scrivi l'addebito della banca."; }
       }, 350);
@@ -1637,8 +1697,9 @@ function expenseSheet(g, existing, prefill){
     save.onclick = async ()=>{
       const r = compute(); if (!r.ok) return;
       const apart = fxOn();
-      let out = {...e, ...(apart && via ? {via} : {}), title:$("#f-title",root).value.trim(), amount:r.amount, payer:$("#f-payer",root).value, date:$("#f-date",root).value||today(), cat:$("#f-cat",root).value, mode, parts:r.parts};
-      delete out.cash; if (!(apart && via)) delete out.via;
+      const vv = effVia();
+      let out = {...e, ...(apart && vv ? {via:vv} : {}), title:$("#f-title",root).value.trim(), amount:r.amount, payer:$("#f-payer",root).value, date:$("#f-date",root).value||today(), cat:$("#f-cat",root).value, mode, parts:r.parts};
+      delete out.cash; if (!(apart && vv)) delete out.via;
       if (ec!==curOf(g)) out.cur = ec; else delete out.cur;
       if (!apart){ delete out.eur; delete out.fx; }
       if (apart && manual){
@@ -1780,8 +1841,10 @@ function payInfo(k){
   document.body.appendChild(el); el.querySelector("[data-close]").focus();
 }
 
-function paySheet(g, mid){
-  const p = payRaw(g, mid) || {};
+function paySheet(g, mid, opt={}){
+  let p = payRaw(g, mid);
+  if (!p){ try { p = JSON.parse(lsGet("pari.mypay")||"null"); } catch(e){ p = null; } if (p && typeof p!=="object") p = null; if (p){ delete p.by; delete p.at; } }
+  p = p || {};
   const editable = canEditPay(g, p.by ? p : payOf(g, mid));
   const on = { sat: !!(p.sat||p.satTel), pp: !!(p.pp||p.ppEmail), rev: !!p.rev, bon: !!p.iban };
   let satTel = !p.sat && !!p.satTel, ppMail = !p.pp && !!p.ppEmail;
@@ -1854,8 +1917,9 @@ function paySheet(g, mid){
         if (!h) hint("holder","Scrivi a chi è intestato il conto."); else out.holder=h;
       }
       if (bad.length){ const f = root.querySelector(`#p-${bad[0]==="mail"?"mail":bad[0]}`); if (f) f.focus(); return; }
+      if (opt.setup && !Object.keys(out).length){ toast("Scegli almeno un modo per essere pagato."); return; }
       save.disabled = true;
-      try { await store.setPay(g.id, mid, Object.keys(out).length ? out : null); closeSheet(); toast(Object.keys(out).length ? "Metodi di pagamento salvati" : "Metodi di pagamento tolti"); render(); }
+      try { await store.setPay(g.id, mid, Object.keys(out).length ? out : null); if (Object.keys(out).length) lsSet("pari.mypay", JSON.stringify(out)); closeSheet(); toast(Object.keys(out).length ? "Metodi di pagamento salvati" : "Metodi di pagamento tolti"); render(); }
       catch(err){ save.disabled=false; if (handleWriteError(err, "Salvataggio non riuscito. Riprova.")) return; }
     };
   });
@@ -1900,34 +1964,65 @@ function avatarSheet(g, mid){
   });
 }
 
-// Carta con cui un membro paga all'estero: decide il cambio delle sue spese in un gruppo in un'altra valuta
-function cardSheet(g, mid){
-  const m = memberOf(g, mid);
-  const html = `<div class="sh"><h2>Con che carta paghi?</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
-    <p class="muted" style="margin:0;font-size:14px">Le spese che paghi tu in un'altra valuta diventano euro al cambio BCE del giorno della spesa, più la commissione della tua banca se paghi con la carta. Se in una spesa scrivi l'addebito della banca, vale quello.</p>
-    <div class="field"><span class="flabel">Circuito</span>${CARDS.map(([k,l])=>`<label class="mrow" style="cursor:pointer;gap:10px"><input type="radio" name="card" value="${k}"${m.card===k?" checked":""}><span>${esc(l)}</span></label>`).join("")}
-      <span class="muted" style="font-size:12.5px">È la carta proposta nelle tue spese: in ogni spesa puoi scegliere un'altra carta o i contanti. Mastercard e Visa non danno i loro cambi a Pari, quindi per tutte vale il cambio BCE.</span></div>
-    <div class="field"><label for="c-fee">Commissione della tua banca sul cambio (%)</label><input class="inp" id="c-fee" inputmode="decimal" placeholder="0" value="${m.fee>0 ? String(m.fee).replace(".",",") : ""}" style="max-width:120px">
-      <span class="muted" style="font-size:12.5px">La trovi nel contratto della carta. Se la tua carta non ha commissioni sul cambio, lascia vuoto.</span></div>
+// Le carte con cui un membro paga all'estero, ognuna con la commissione della sua banca sul cambio
+const cardsLabel = (g, mid) => { const l = cardsOf(g, mid);
+  return l.length ? (l.length===1 ? `La tua carta: ${esc(l[0].n)}` : `Le tue carte: ${l.length}`) : cashOnly(g, mid) ? "Paghi in contanti" : "Con che carte paghi?"; };
+function cardSheet(g, mid, opt={}){
+  // Carte già scritte qui, o quelle messe in un altro gruppo da questo dispositivo, da confermare
+  let list = cardsOf(g, mid).map(c=>({...c})), cash = cashOnly(g, mid);
+  if (!list.length && !cardsSet(g, mid)){ try { const d = JSON.parse(lsGet("pari.mycards")||"null"); if (d && Array.isArray(d.l)){ list = d.l.slice(0,8); cash = !!d.cash; } } catch(e){} }
+  if (!list.length && !cash) list = [{ id:uid().slice(0,8), n:"", f:"" }];
+  const html = `<div class="sh"><h2>Con che carte paghi?</h2>${opt.setup ? "" : `<button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button>`}</div>
+    <p class="muted" style="margin:0;font-size:14px">Le spese in un'altra valuta diventano euro al cambio BCE del giorno, più la commissione della banca della carta con cui paghi. In ogni spesa scegli quale carta hai usato, o i contanti.</p>
+    <div class="muted" style="display:flex;gap:8px;font-size:12.5px;margin-bottom:-6px"><span style="flex:1">Carta</span><span style="width:118px">Commissione %</span></div>
+    <div id="c-list" style="display:flex;flex-direction:column;gap:8px"></div>
+    <button type="button" class="btn small" id="c-add" style="align-self:flex-start">+ Aggiungi una carta</button>
+    <label class="mrow" style="cursor:pointer;gap:10px"><input type="checkbox" id="c-cash"${cash?" checked":""}><span>Pago anche (o solo) in contanti</span></label>
+    <span class="muted" style="font-size:12.5px">La commissione sul cambio la trovi nel contratto della carta: per esempio 1,75 o 2. Con le carte senza commissione scrivi 0.</span>
     <div class="status" id="c-status" hidden></div>
-    <div class="actions"><span></span><div class="row"><button class="btn" data-x>Annulla</button><button class="btn primary" data-save>Salva</button></div></div>`;
+    <div class="actions"><span></span><div class="row">${opt.setup ? "" : `<button class="btn" data-x>Annulla</button>`}<button class="btn primary" data-save>${opt.setup ? "Salva e continua" : "Salva"}</button></div></div>`;
   openSheet(html, root=>{
     root.querySelectorAll("[data-x]").forEach(b=>b.onclick=closeSheet);
-    const save = root.querySelector("[data-save]"), st = $("#c-status",root);
+    const box = $("#c-list",root), save = root.querySelector("[data-save]"), st = $("#c-status",root);
+    const read = () => { box.querySelectorAll("[data-c]").forEach(r=>{ const c = list.find(x=>x.id===r.dataset.c); if (!c) return;
+      c.n = r.querySelector("[data-n]").value; c.f = r.querySelector("[data-f]").value; }); };
+    function draw(){
+      box.innerHTML = list.map((c,i)=>`<div class="mrow" data-c="${esc(c.id)}" style="gap:8px">
+        <input class="inp grow" data-n placeholder="${i===0 ? "Es. Revolut, Intesa Visa" : "Nome della carta"}" value="${esc(c.n||"")}" maxlength="30" aria-label="Nome della carta">
+        <input class="inp" data-f inputmode="decimal" placeholder="%" value="${c.f===""||c.f==null ? "" : esc(String(c.f).replace(".",","))}" style="width:74px" aria-label="Commissione sul cambio in percentuale">
+        <button type="button" class="btn ghost small" data-rm aria-label="Togli ${esc(c.n||"carta")}">✕</button></div>`).join("");
+      box.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ read(); list = list.filter(x=>x.id!==b.closest("[data-c]").dataset.c); draw(); });
+    }
+    draw();
+    $("#c-add",root).onclick = ()=>{ read(); if (list.length>=8) return; list.push({ id:uid().slice(0,8), n:"", f:"" }); draw(); box.querySelector(`[data-c="${list[list.length-1].id}"] [data-n]`).focus(); };
+    const bad = msg => { st.hidden=false; st.className="status bad"; st.textContent=msg; };
     save.onclick = async ()=>{
-      const sel = (root.querySelector('input[name="card"]:checked')||{}).value || "";
-      const raw = $("#c-fee",root).value.trim(), fee = raw ? parseFloat(raw.replace(",",".")) : 0;
-      if (!(fee>=0 && fee<10)){ st.hidden=false; st.className="status bad"; st.textContent="Scrivi una percentuale tra 0 e 9,99."; return; }
-      const members = g.members.map(x=>{ if (x.id!==mid) return x; const { card, fee:f, ...rest } = x; return { ...rest, ...(sel?{card:sel}:{}), ...(fee>0?{fee:Math.round(fee*100)/100}:{}) }; });
+      read();
+      const out = [];
+      for (const c of list){
+        const n = String(c.n||"").trim(), raw = String(c.f??"").trim();
+        if (!n && !raw) continue;
+        if (!n) return bad("Dai un nome a ogni carta, per esempio Revolut.");
+        if (!raw) return bad(`Scrivi la commissione di ${n}: 0 se non ce l'ha.`);
+        const f = parseFloat(raw.replace(",","."));
+        if (!(f>=0 && f<10)) return bad(`La commissione di ${n} va da 0 a 9,99.`);
+        out.push({ id:String(c.id).replace(/[^A-Za-z0-9]/g,"").slice(0,20) || uid().slice(0,8), n:n.slice(0,30), f:Math.round(f*100)/100 });
+      }
+      const cashOn = $("#c-cash",root).checked;
+      if (!out.length && !cashOn) return bad("Aggiungi almeno una carta, oppure scegli i contanti.");
       save.disabled = true;
       try {
-        await store.saveGroup({ ...g, members });
-        const g2 = { ...g, members };
+        await store.setCards(g.id, mid, out, cashOn);
+        lsSet("pari.mycards", JSON.stringify({ l:out, cash:cashOn }));
+        const g2 = group() || g;
         // Ricalcola le tue spese stimate (non quelle con l'addebito scritto a mano)
-        const mine = (S.exps||[]).filter(e=>e.payer===mid && e.kind!=="settle" && !viaOf(e) && !(e.fx && e.fx.src==="bank") && canEditExp(g2, e));
+        const mine = (S.exps||[]).filter(e=>e.payer===mid && e.kind!=="settle" && expCur(g2,e)!==SETTLE && !(e.fx && e.fx.src==="bank") && canEditExp(g2, e));
         let n = 0; for (const e of mine){ try { const x = await withEur(g2, { ...e, eur:undefined, fx:undefined }); if (x.eur>0 && x.eur!==e.eur){ await store.saveExpense(g.id, x); n++; } } catch(err){} }
-        closeSheet(); toast(n ? `Carta salvata, ricalcolate ${n} ${n===1?"spesa":"spese"}` : "Carta salvata"); render();
-      } catch(err){ save.disabled=false; if (!handleWriteError(err)){ st.hidden=false; st.className="status bad"; st.textContent="Salvataggio non riuscito. Riprova."; } }
+        closeSheet(); toast(n ? `Carte salvate, ricalcolate ${n} ${n===1?"spesa":"spese"}` : "Carte salvate"); render();
+      } catch(err){ save.disabled=false;
+        if (err && err.code==="PGRST202"){ bad("Per le carte va prima aggiornato il database di Pari."); return; }
+        if (/not_author/.test(String(err && (err.message || err.details)))){ bad("Queste carte le ha scritte un altro dispositivo: si cambiano solo da lì."); return; }
+        if (!handleWriteError(err)) bad("Salvataggio non riuscito. Riprova."); }
     };
   });
 }
@@ -2373,6 +2468,8 @@ document.addEventListener("click", async ev=>{
     catch(err){ t.disabled = false; closeSwipes(); handleWriteError(err, "Non è stato possibile eliminare. Riprova."); }
   }
   else if (act==="payMe" && g){ const me = getMe(g.id); if (me) paySheet(g, me); }
+  else if (act==="payMeSetup" && g){ const me = getMe(g.id); if (me) paySheet(g, me, { setup:true }); }
+  else if (act==="cardMeSetup" && g){ const me = getMe(g.id); if (me) cardSheet(g, me); }
   else if (act==="pushMe" && g){ const me = getMe(g.id); if (me) pushSheet(g, me); }
   else if (act==="cardMe" && g){ const me = getMe(g.id); if (me) cardSheet(g, me); }
   else if (act==="avMe" && g){ const me = getMe(g.id); if (me) avatarSheet(g, me); }
