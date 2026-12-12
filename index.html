@@ -214,6 +214,7 @@ textarea.inp{resize:vertical;font-size:14px;line-height:1.45}
 /* quick add */
 .quick{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow)}
 .quick .bar{display:flex;gap:8px;align-items:center}
+.quick .qhead{margin:2px 8px 0;font-size:14px;font-weight:600;color:var(--ink)}
 .quick input{flex:1;min-width:0;border:0;background:transparent;padding:8px 8px;font-size:16px;outline:none}
 @media (max-width:899px){ .quick [data-act="newExp"]{display:none} }
 .quick .preview{font-size:13px;color:var(--muted);padding:0 8px 2px;min-height:20px;display:flex;flex-wrap:wrap;gap:4px 10px}
@@ -1215,7 +1216,8 @@ function renderGroup(g){
   }
 
   const quick = store.canWrite && me ? `<form class="quick" id="quickForm" autocomplete="off">
-      <div class="bar"><input id="quickIn" placeholder="Es. Pizza 48 ${esc((g.members.find(m=>m.id!==me)||{name:"Luca"}).name.split(/\s+/)[0])}" value="${esc(S.quick)}" aria-label="Aggiunta veloce"><button class="btn ghost small" type="button" data-act="newExp">Dettagli</button><button class="btn primary small" type="submit" id="quickGo"${quickReady(g) ? "" : " disabled"}>Aggiungi</button></div>
+      <p class="qhead">Inizia da qui, inserisci una spesa "es. Pizza a pranzo" e aggiungila alla lista.</p>
+      <div class="bar"><input id="quickIn" placeholder="Es. Pizza a pranzo" value="${esc(S.quick)}" aria-label="Aggiunta veloce"><button class="btn ghost small" type="button" data-act="newExp">Dettagli</button><button class="btn primary small" type="submit" id="quickGo"${quickReady(g) ? "" : " disabled"}>Aggiungi</button></div>
       <div class="preview" id="quickPrev">${quickPreview(g)}</div></form>` : "";
 
   const IC = {
@@ -1249,8 +1251,7 @@ function renderGroup(g){
 // Il tasto Aggiungi si accende solo quando c'è il nome della spesa
 const quickReady = g => !!(S.quick.trim() && parseQuick(S.quick, g, getMe(g.id)).title);
 function quickPreview(g){
-  const lc = lastCurOf(g), other = lc!==curOf(g) ? ` Importi in ${curName(lc)}: per un'altra valuta scrivila, per esempio "80 ${curOf(g).toLowerCase()}".` : "";
-  if (!S.quick.trim()) return `<span>${settlesApart(g) || lc!==SETTLE ? "Importo, cosa e chi ha pagato. Carta diversa dal solito? Aggiungi visa, mastercard o contanti." : "Importo, cosa e chi ha pagato, in qualsiasi ordine. Si divide tra tutti."}${other}</span>`;
+  if (!S.quick.trim()) return `<span>Ti verranno chiesti i dettagli al prossimo step</span>`;
   const p = parseQuick(S.quick, g, getMe(g.id));
   return withCur(p.cur, ()=>quickBits(g, p));
 }
@@ -2429,11 +2430,8 @@ document.addEventListener("submit", async ev=>{
   const g = group(); if (!g || !S.quick.trim()) return;
   const p = parseQuick(S.quick, g, getMe(g.id));
   if (!p.title) return;
-  if (isNaN(p.amount) || p.amount<=0){ expenseSheet(g, null, p); return; }
-  const e = {id:uid(), kind:"expense", title:p.title, amount:p.amount, payer:p.payer, cat:p.cat, date:today(), mode:"equal", parts:Object.fromEntries(g.members.map(m=>[m.id,1])), createdAt:Date.now(), addedBy:getMe(g.id), ...(p.via?{via:p.via}:{}), ...(p.cur!==curOf(g)?{cur:p.cur}:{})};
-  const btn = $("#quickGo"); if (btn) btn.disabled = true;
-  try { await store.saveExpense(g.id, await withEur(g, e)); if (p.curExplicit) setLastCur(g, p.cur); notifyExpense(g.id, e.id); S.quick=""; S.focusQuick=true; render(); toast(`${p.title}, ${fmtIn(p.cur, p.amount)} aggiunta`, ()=>store.deleteExpense(g.id, e.id)); }
-  catch(err){ if (btn) btn.disabled=false; handleWriteError(err, "Non è stato possibile salvare. Riprova."); }
+  // Aggiungi porta sempre al modulo, già compilato con quello che hai scritto: lì si completano i dettagli
+  expenseSheet(g, null, p);
 });
 
 /* ---------- boot ---------- */
