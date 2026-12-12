@@ -1978,35 +1978,39 @@ function cardSheet(g, mid, opt={}){
     <div id="c-list" style="display:flex;flex-direction:column;gap:8px"></div>
     <button type="button" class="btn small" id="c-add" style="align-self:flex-start">+ Aggiungi una carta</button>
     <label class="mrow" style="cursor:pointer;gap:10px"><input type="checkbox" id="c-cash"${cash?" checked":""}><span>Pago anche (o solo) in contanti</span></label>
-    <span class="muted" style="font-size:12.5px">La commissione sul cambio la trovi nel contratto della carta: per esempio 1,75 o 2. Con le carte senza commissione scrivi 0.</span>
+    <span class="muted" style="font-size:12.5px">La commissione sul cambio la trovi nel contratto della carta: per esempio 1,75 o 2. Se la carta non ce l'ha, scrivi 0 o lascia vuoto.</span>
     <div class="status" id="c-status" hidden></div>
     <div class="actions"><span></span><div class="row">${opt.setup ? "" : `<button class="btn" data-x>Annulla</button>`}<button class="btn primary" data-save>${opt.setup ? "Salva e continua" : "Salva"}</button></div></div>`;
   openSheet(html, root=>{
     root.querySelectorAll("[data-x]").forEach(b=>b.onclick=closeSheet);
     const box = $("#c-list",root), save = root.querySelector("[data-save]"), st = $("#c-status",root);
-    const read = () => { box.querySelectorAll("[data-c]").forEach(r=>{ const c = list.find(x=>x.id===r.dataset.c); if (!c) return;
+    // Le righe sono nello stesso ordine della lista: si leggono per posizione
+    const read = () => { box.querySelectorAll("[data-c]").forEach((r,i)=>{ const c = list[i]; if (!c) return;
       c.n = r.querySelector("[data-n]").value; c.f = r.querySelector("[data-f]").value; }); };
     function draw(){
       box.innerHTML = list.map((c,i)=>`<div class="mrow" data-c="${esc(c.id)}" style="gap:8px">
         <input class="inp grow" data-n placeholder="${i===0 ? "Es. Revolut, Intesa Visa" : "Nome della carta"}" value="${esc(c.n||"")}" maxlength="30" aria-label="Nome della carta">
         <input class="inp" data-f inputmode="decimal" placeholder="%" value="${c.f===""||c.f==null ? "" : esc(String(c.f).replace(".",","))}" style="width:74px" aria-label="Commissione sul cambio in percentuale">
         <button type="button" class="btn ghost small" data-rm aria-label="Togli ${esc(c.n||"carta")}">✕</button></div>`).join("");
-      box.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{ read(); list = list.filter(x=>x.id!==b.closest("[data-c]").dataset.c); draw(); });
+      box.querySelectorAll("[data-rm]").forEach((b,i)=>b.onclick=()=>{ read(); list.splice(i,1); draw(); });
     }
     draw();
     $("#c-add",root).onclick = ()=>{ read(); if (list.length>=8) return; list.push({ id:uid().slice(0,8), n:"", f:"" }); draw(); box.querySelector(`[data-c="${list[list.length-1].id}"] [data-n]`).focus(); };
     const bad = msg => { st.hidden=false; st.className="status bad"; st.textContent=msg; };
     save.onclick = async ()=>{
       read();
-      const out = [];
+      const out = [], ids = new Set();
       for (const c of list){
-        const n = String(c.n||"").trim(), raw = String(c.f??"").trim();
+        const n = String(c.n||"").trim(), raw = String(c.f??"").replace(/[^\d.,]/g,"");
         if (!n && !raw) continue;
         if (!n) return bad("Dai un nome a ogni carta, per esempio Revolut.");
-        if (!raw) return bad(`Scrivi la commissione di ${n}: 0 se non ce l'ha.`);
-        const f = parseFloat(raw.replace(",","."));
+        // Commissione vuota = nessuna commissione
+        const f = raw ? parseFloat(raw.replace(",",".")) : 0;
         if (!(f>=0 && f<10)) return bad(`La commissione di ${n} va da 0 a 9,99.`);
-        out.push({ id:String(c.id).replace(/[^A-Za-z0-9]/g,"").slice(0,20) || uid().slice(0,8), n:n.slice(0,30), f:Math.round(f*100)/100 });
+        let id = String(c.id||"").replace(/[^A-Za-z0-9]/g,"").slice(0,20);
+        while (id.length<2 || ids.has(id)) id = uid().replace(/[^A-Za-z0-9]/g,"").slice(0,10);
+        ids.add(id);
+        out.push({ id, n:n.slice(0,30), f:Math.round(f*100)/100 });
       }
       const cashOn = $("#c-cash",root).checked;
       if (!out.length && !cashOn) return bad("Aggiungi almeno una carta, oppure scegli i contanti.");
