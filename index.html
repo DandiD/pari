@@ -618,13 +618,16 @@ const memberOf = (g, mid) => g.members.find(m=>m.id===mid) || {};
 const cardOf = (g, mid) => memberOf(g, mid).card || "";
 const feeOf = (g, mid) => { const f = Number(memberOf(g, mid).fee); return f>0 && f<10 ? f : 0; };
 const FXC = {};
+// Mastercard e Visa rifiutano le richieste che arrivano dal server di pari-fx (403): finché è così si usa solo la BCE.
+// La funzione resta nel repository; per riprovarla basta mettere true.
+const CIRCUITS = false;
 // Euro per 1 unità di `from` al giorno `date`, dal circuito della carta (funzione Supabase pari-fx) o, se non risponde, dalla BCE
 async function fxRate(src, from, date){
   const d = date && date <= today() ? date : today(), key = `${src}|${from}|${d}`;
   if (FXC[key]) return FXC[key];
   const get = async (url, opt) => { const r = await fetch(url, { ...opt, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }); if (!r.ok) throw new Error("http "+r.status); return r.json(); };
   let out = null;
-  if ((src==="mc" || src==="visa") && SUPABASE_URL){
+  if (CIRCUITS && (src==="mc" || src==="visa") && SUPABASE_URL){
     try { const j = await get(`${SUPABASE_URL}/functions/v1/pari-fx?src=${src}&from=${from}&to=${SETTLE}&date=${d}`, { headers:{ apikey:SUPABASE_KEY } });
       if (j && j.rate > 0) out = { rate:+j.rate, src:j.src||src, date:j.date||d }; } catch(e){}
   }
@@ -1349,7 +1352,7 @@ function renderBalances(g, bal, plan){
   const myCard = me && store.canWrite ? `<div class="card" style="gap:6px"><h2 style="font-size:16px">Come ti pagano</h2>
       <p class="muted" style="margin:0;font-size:13.5px">${myPay ? esc(payNames(myPay)) : "Aggiungi Satispay, PayPal, Revolut o IBAN: chi ti deve dei soldi trova qui il pulsante per pagarti."}</p>
       <div class="row" style="gap:14px"><button class="linkbtn" data-act="payMe" style="font-size:14px;min-height:36px">${myPay ? "Cambia i tuoi metodi" : "Aggiungi i tuoi metodi"}</button>${apart ? `<button class="linkbtn" data-act="cardMe" style="font-size:14px;min-height:36px">${card ? `La tua carta: ${esc(card[1].replace(/ \(.*/,""))}` : "Con che carta paghi?"}</button>` : ""}</div></div>` : "";
-  const fxNote = apart ? `<p class="muted" style="margin:0 0 10px;font-size:12.5px">In euro: ogni spesa in ${esc(curName(curOf(g)))} conta per quanto è costata a chi l'ha pagata: al cambio del circuito con cui ha pagato, o BCE per contanti e altre carte.</p>` : "";
+  const fxNote = apart ? `<p class="muted" style="margin:0 0 10px;font-size:12.5px">In euro: ogni spesa in un'altra valuta conta al cambio BCE del giorno, più la commissione della banca di chi l'ha pagata con la carta. Se è stato scritto l'addebito della banca, vale quello.</p>` : "";
   return `${receipt}${myCard}<div class="card"><h2>Saldi <span class="muted" style="font-size:12.5px;font-family:var(--f-body);font-weight:500">a sinistra chi deve, a destra chi riceve</span></h2>${fxNote}<div class="bal">${rows}</div></div>`;
 }
 
@@ -1597,7 +1600,7 @@ function expenseSheet(g, existing, prefill){
     const cash = () => via==="cash";
     const eurNote = fx => { const c = cash() ? "" : (via || cardOf(g, $("#f-payer",root).value));
       if (cash()) return `Contanti: cambio BCE del ${+fx.date.slice(8,10)} ${MONTHS[+fx.date.slice(5,7)-1]||""}. Se hai cambiato a un tasso diverso, scrivi qui gli euro.`;
-      return `Stima al ${FX_SRC[fx.src]} del ${+fx.date.slice(8,10)} ${MONTHS[+fx.date.slice(5,7)-1]||""}${fx.fee?` più ${String(fx.fee).replace(".",",")}% della banca`:""}${(c==="mc"||c==="visa") && fx.src==="ecb" ? ` (il circuito ${c==="mc"?"Mastercard":"Visa"} non ha risposto)` : ""}${!c ? `. Scegli con cosa ha pagato per usare il cambio del circuito` : ""}. Se hai l'addebito della banca, scrivilo qui.`; };
+      return `Stima al ${FX_SRC[fx.src]} del ${+fx.date.slice(8,10)} ${MONTHS[+fx.date.slice(5,7)-1]||""}${fx.fee?` più ${String(fx.fee).replace(".",",")}% della banca`:""}. Se hai l'addebito della banca, scrivilo qui.`; };
     function estimate(){
       if (!fxOn() || manual) return;
       clearTimeout(eurT);
@@ -1901,11 +1904,11 @@ function avatarSheet(g, mid){
 function cardSheet(g, mid){
   const m = memberOf(g, mid);
   const html = `<div class="sh"><h2>Con che carta paghi?</h2><button class="btn ghost iconbtn" data-x aria-label="Chiudi">✕</button></div>
-    <p class="muted" style="margin:0;font-size:14px">Le spese che paghi tu in ${esc(curName(curOf(g)))} diventano euro al cambio del tuo circuito, nel giorno della spesa. Quelle in contanti usano il cambio BCE. Se in una spesa scrivi l'addebito della banca, vale quello.</p>
+    <p class="muted" style="margin:0;font-size:14px">Le spese che paghi tu in un'altra valuta diventano euro al cambio BCE del giorno della spesa, più la commissione della tua banca se paghi con la carta. Se in una spesa scrivi l'addebito della banca, vale quello.</p>
     <div class="field"><span class="flabel">Circuito</span>${CARDS.map(([k,l])=>`<label class="mrow" style="cursor:pointer;gap:10px"><input type="radio" name="card" value="${k}"${m.card===k?" checked":""}><span>${esc(l)}</span></label>`).join("")}
-      <span class="muted" style="font-size:12.5px">È la carta proposta nelle tue spese: in ogni spesa puoi scegliere un'altra carta o i contanti. Con altre carte e contanti Pari usa il cambio della BCE.</span></div>
+      <span class="muted" style="font-size:12.5px">È la carta proposta nelle tue spese: in ogni spesa puoi scegliere un'altra carta o i contanti. Mastercard e Visa non danno i loro cambi a Pari, quindi per tutte vale il cambio BCE.</span></div>
     <div class="field"><label for="c-fee">Commissione della tua banca sul cambio (%)</label><input class="inp" id="c-fee" inputmode="decimal" placeholder="0" value="${m.fee>0 ? String(m.fee).replace(".",",") : ""}" style="max-width:120px">
-      <span class="muted" style="font-size:12.5px">La trovi nel contratto della carta. Se il calcolatore del circuito ti dà già l'importo addebitato, lascia vuoto.</span></div>
+      <span class="muted" style="font-size:12.5px">La trovi nel contratto della carta. Se la tua carta non ha commissioni sul cambio, lascia vuoto.</span></div>
     <div class="status" id="c-status" hidden></div>
     <div class="actions"><span></span><div class="row"><button class="btn" data-x>Annulla</button><button class="btn primary" data-save>Salva</button></div></div>`;
   openSheet(html, root=>{
